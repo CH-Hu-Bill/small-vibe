@@ -1,23 +1,56 @@
-### AL ###
-#Template for AL projects for Dynamics 365 Business Central
-#launch.json folder
+# ============ 通用 ============
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp
+*.swp
+*.swo
+*~
+.idea/
 .vscode/
-#Cache folder
-.alcache/
-#Symbols folder
-.alpackages/
-#Snapshots folder
-.snapshots/
-#Testing Output folder
-.output/
-#Extension App-file
-*.app
-#Rapid Application Development File
-rad.json
-#Translation Base-file
-*.g.xlf
-#License-files
-*.bclicense
-*.flf
-#Test results file
-TestResults.xml
+*.code-workspace
+node_modules/
+bower_components/
+
+# ============ 构建产物 ============
+dist/
+build/
+out/
+target/
+bin/
+obj/
+*.exe
+*.dll
+*.so
+*.dylib
+*.class
+*.pyc
+*.pyo
+*.o
+*.a
+*.pdb
+
+# ============ 环境与密钥 ============
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ============ 本机敏感配置与工具密钥 ============
+opencode.json
+tools/.drop_token
+
+# ============ 测试与覆盖率 ============
+coverage/
+htmlcov/
+.tox/
+.nox/
+.pytest_cache/
+__pycache__/
+
+# ============ 各子项目可自行覆盖 ============
+# 每个子项目如需特定忽略规则，请在各自文件夹内新建 .gitignore
