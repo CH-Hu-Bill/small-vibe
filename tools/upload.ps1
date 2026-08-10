@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$FilePath,
     [string]$BaseUrl = "http://toolbox.billspace.top/projects/drop",
     [string]$TokenFile = ""
