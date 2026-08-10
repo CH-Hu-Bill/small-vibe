@@ -40,6 +40,10 @@ obj/
 *.p12
 *.pfx
 
+# ============ 本机敏感配置与工具密钥 ============
+opencode.json
+tools/.drop_token
+
 # ============ 测试与覆盖率 ============
 coverage/
 htmlcov/
