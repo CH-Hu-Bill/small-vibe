@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0F261E">
+<title>讲题白板 · 拍照识题 + 双栏板书</title>
+<link rel="icon" href="assets/logo.png">
+<!-- 全部依赖本地化：断网、双击 index.html 都能打开 -->
+<link rel="stylesheet" href="vendor/fa/css/all.min.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/prep.css">
+<link rel="stylesheet" href="css/teach.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ==================== 场景一：准备界面 ==================== -->
+  <section id="scene-prep" class="scene">
+    <div class="prep-bg" aria-hidden="true"><span class="prep-glow"></span></div>
+    <div class="prep-scroll">
+      <div class="prep-inner">
+
+        <header class="prep-head">
+          <img src="assets/logo.png" class="prep-logo" alt="">
+          <div class="prep-brand">
+            <h1>讲题白板</h1>
+            <p>拍照识题 · 左题右板 · 草稿与配图各自成板</p>
+          </div>
+          <span class="prep-privacy"><i class="fas fa-lock"></i>密钥只存本机</span>
+        </header>
+
+        <div class="prep-card" id="prep-card">
+
+          <!-- ---- 第一步：配置 + 上传 ---- -->
+          <div class="prep-step" id="step-setup">
+            <div class="prep-grid">
+
+              <div class="prep-col">
+                <div class="sec-head"><span class="sec-n">1</span>AI 视觉模型</div>
+
+                <div class="field-row">
+                  <label for="ai-base">Base URL</label>
+                  <input id="ai-base" class="g-field" type="text" spellcheck="false" autocomplete="off"
+                         placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
+                </div>
+                <div class="field-row">
+                  <label for="ai-model">Model Name</label>
+                  <input id="ai-model" class="g-field" type="text" spellcheck="false" autocomplete="off"
+                         placeholder="qwen-vl-max">
+                </div>
+                <div class="field-row">
+                  <label for="ai-key">API Key</label>
+                  <div class="key-wrap">
+                    <input id="ai-key" class="g-field" type="password" spellcheck="false" autocomplete="off"
+                           placeholder="sk-…">
+                    <button type="button" class="key-eye" id="key-eye" title="显示 / 隐藏密钥" aria-label="显示或隐藏密钥">
+                      <i class="fas fa-eye"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="preset-row" id="preset-row"></div>
+
+                <div class="test-row">
+                  <button type="button" class="gb-btn outline" id="btn-test"><i class="fas fa-plug"></i>测试连接</button>
+                  <span class="test-state" id="test-state"></span>
+                </div>
+              </div>
+
+              <div class="prep-col">
+                <div class="sec-head"><span class="sec-n">2</span>题目图片</div>
+
+                <div class="drop" id="drop" tabindex="0" role="button" aria-label="上传题目图片">
+                  <input type="file" id="file-img" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" hidden>
+                  <div class="drop-empty" id="drop-empty">
+                    <span class="drop-icon"><i class="fas fa-image"></i></span>
+                    <b>点击 / 拖入 / Ctrl+V 粘贴</b>
+                    <span>JPG、PNG、手机截图都行，尽量让题目占满画面</span>
+                  </div>
+                  <img class="drop-preview hidden" id="drop-preview" alt="题目预览">
+                  <button type="button" class="drop-x hidden" id="drop-x" title="移除图片"><i class="fas fa-times"></i></button>
+                </div>
+
+                <div class="setup-actions">
+                  <button type="button" class="gb-btn primary big" id="btn-recognize" disabled>
+                    <i class="fas fa-wand-magic-sparkles"></i>识别题目
+                  </button>
+                  <button type="button" class="gb-btn big" id="btn-manual">手动输入题目</button>
+                </div>
+                <p class="setup-hint" id="setup-hint">识别时会把这张图发给你填写的模型接口；如果不希望联网，可以点「手动输入题目」直接书写。</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---- 第二步：确认识别结果 ---- -->
+          <div class="prep-step hidden" id="step-review">
+            <div class="rev-head">
+              <div class="rev-head-l">
+                <b>确认识别结果</b>
+                <span>文字可改、框可重画，确认后再进讲题</span>
+              </div>
+              <button type="button" class="gb-btn outline" id="rev-back"><i class="fas fa-arrow-left"></i>返回</button>
+            </div>
+
+            <div class="rev-grid">
+              <div class="rev-col">
+                <div class="rev-label">题目文本<span class="rev-count" id="rev-count"></span></div>
+                <textarea id="rev-text" class="g-field rev-text" spellcheck="false" placeholder="题干文字，公式用 $...$ 包裹"></textarea>
+                <div class="rev-sub-label">公式预览</div>
+                <div class="rev-preview q-scroll"><div class="q-body" id="rev-render"></div></div>
+              </div>
+
+              <div class="rev-col">
+                <div class="rev-label">
+                  配图
+                  <label class="mini-check"><input type="checkbox" id="rev-nofig">本题没有配图</label>
+                </div>
+                <div class="crop-box" id="crop-box">
+                  <img id="crop-img" alt="题目原图">
+                  <div class="crop-rect hidden" id="crop-rect"></div>
+                </div>
+                <p class="rev-tip"><i class="fas fa-arrows-up-down-left-right"></i>框不准？在原图上按住拖一个新框。</p>
+                <div class="fig-result" id="fig-result">
+                  <img id="fig-img" alt="配图预览">
+                  <div class="fig-meta"><b>配图已截取</b><span id="fig-size"></span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="rev-actions">
+              <button type="button" class="gb-btn outline" id="rev-re"><i class="fas fa-rotate-right"></i>重新识别</button>
+              <button type="button" class="gb-btn primary big" id="rev-go">进入讲题<i class="fas fa-arrow-right"></i></button>
+            </div>
+          </div>
+
+          <!-- ---- 识别中遮罩 ---- -->
+          <div class="prep-busy hidden" id="prep-busy">
+            <span class="busy-ring"></span>
+            <b id="busy-title">正在识别题目…</b>
+            <span id="busy-sub">图片已发给模型，通常需要 5–20 秒</span>
+            <button type="button" class="gb-btn" id="busy-cancel">取消</button>
+          </div>
+        </div>
+
+        <footer class="prep-foot">
+          基于 <b>ParkerEasiNote</b>（MIT）二次开发 · 书写与公式全部离线可用
+        </footer>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 场景二：讲题界面 ==================== -->
+  <section id="scene-teach" class="scene hidden">
+    <div class="teach" id="teach">
+
+      <aside class="q-pane" id="q-pane">
+        <div class="q-head">
+          <span class="q-badge">题目</span>
+          <span class="q-title" id="q-title">第 1 题</span>
+          <button class="q-icon-btn" id="q-edit" title="编辑题目"><i class="fas fa-pen-to-square"></i></button>
+        </div>
+        <div class="q-scroll" id="q-scroll"><div class="q-body" id="q-body"></div></div>
+        <div class="q-foot">
+          <i class="fas fa-font"></i>
+          <input type="range" id="q-size" class="pen-slider" min="14" max="34" step="1" value="19" aria-label="题目字号">
+          <span class="q-size-val" id="q-size-val">19</span>
+        </div>
+      </aside>
+
+      <div class="splitter" id="splitter" role="separator" aria-label="拖动调整题目区宽度" title="拖动调整宽度，双击复位">
+        <span class="sp-line"></span><span class="sp-dot"></span>
+      </div>
+
+      <main class="board-pane" id="board-pane">
+        <div class="board-host" id="board-host"><canvas id="main-canvas"></canvas></div>
+
+        <div class="teach-topright">
+          <span id="clock">--:--:--</span>
+          <span id="page-ind">1 / 1</span>
+        </div>
+
+        <button class="back-fab glass" id="btn-prep" title="返回准备界面"><i class="fas fa-arrow-left"></i></button>
+
+        <div id="teach-toolbar" class="glass">
+          <div class="tool-indicator" id="tool-indicator"></div>
+          <button class="tool-btn active" data-tool="pen" id="tool-pen"><i class="fas fa-pen"></i><span>画笔</span></button>
+          <button class="tool-btn" data-tool="eraser" id="tool-eraser"><i class="fas fa-eraser"></i><span>橡皮</span></button>
+          <button class="tool-btn" id="tool-undo"><i class="fas fa-undo"></i><span>撤销</span></button>
+          <button class="tool-btn" id="tool-clear"><i class="fas fa-trash"></i><span>清空</span></button>
+          <button class="tool-btn" id="tool-bib"><i class="fas fa-note-sticky"></i><span>板中板</span></button>
+          <button class="tool-btn" id="tool-fig"><i class="fas fa-image"></i><span>配图</span></button>
+          <button class="tool-btn" data-tool="more" id="tool-more"><i class="fas fa-ellipsis-h"></i><span>更多</span></button>
+        </div>
+
+        <div class="page-nav glass" id="page-nav">
+          <button class="page-btn" id="btn-add" title="加一页"><i class="fas fa-plus"></i></button>
+          <button class="page-btn" id="btn-prev" title="上一页"><i class="fas fa-chevron-left"></i></button>
+          <button class="page-btn" id="btn-next" title="下一页"><i class="fas fa-chevron-right"></i></button>
+        </div>
+      </main>
+    </div>
+
+    <!-- 浮层：板中板 / 配图白板（内容由各自的模块注入） -->
+    <div id="bib-layer" class="float-layer" aria-hidden="true"></div>
+    <div id="fig-layer" class="float-layer" aria-hidden="true"></div>
+    <div id="gpop-root"></div>
+  </section>
+
+  <div id="toast-container"></div>
+</div>
+
+<script>
+/* MathJax 先配好再加载：不自动排版，全部由我们主动调用 tex2svg */
+window.MathJax = {
+  tex:{ inlineMath:[['$','$'],['\\(','\\)']] },
+  svg:{ fontCache:'none' },
+  startup:{ typeset:false },
+  options:{ renderActions:{ addMenu:[] } }
+};
+</script>
+<script src="vendor/mathjax-tex-svg.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/question.js"></script>
+<script src="js/board-in-board.js"></script>
+<script src="js/figure-board.js"></script>
+<script src="js/prep.js"></script>
+<script src="js/teach.js"></script>
+<script src="js/boot.js"></script>
+</body>
+</html>

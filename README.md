@@ -21,7 +21,7 @@ smallvibe/
 
 | 项目 | 简介 | 语言/技术栈 |
 | ---- | ---- | ----------- |
-|      |      |             |
+| [jiangti-whiteboard](./jiangti-whiteboard) | 讲题白板：拍照识题 + 左题右板，草稿板中板与配图白板各自独立 | 原生 HTML/CSS/JS（零构建、无后端） |
 
 ## 约定
 

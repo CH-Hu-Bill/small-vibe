@@ -1,0 +1,192 @@
+/* ============================================================
+   讲题界面：左题右板 + 浮窗（板中板 / 配图白板）
+   浮窗几何与材质逐项照抄原 .bib-window / .bib-head（components.css 166-213）
+   ============================================================ */
+
+.teach{display:flex;height:100%;min-height:0}
+
+/* ---------- 左侧题目区：玻璃卡片，与工具栏同一族材质 ---------- */
+.q-pane{position:relative;flex:0 0 auto;width:var(--q-w,38%);min-width:300px;max-width:64%;
+  margin:14px 0 14px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  border-radius:var(--r-lg);border:1px solid rgba(255,255,255,.18);
+  background-color:rgba(255,255,255,.09);
+  box-shadow:var(--sh-2),inset 0 1px 0 rgba(255,255,255,.10);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.q-head{display:flex;align-items:center;gap:9px;padding:12px 12px 11px 14px;flex:0 0 auto;
+  border-bottom:1px solid rgba(255,255,255,.08)}
+.q-badge{font-size:10px;font-weight:700;letter-spacing:1.2px;color:var(--brand-200);background:var(--brand-soft);
+  border:1px solid var(--brand-line);border-radius:6px;padding:2px 6px}
+.q-title{font-size:12.5px;color:var(--ink-2);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-icon-btn{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--ink-3);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:12px;
+  transition:background var(--t-fast),color var(--t-fast),transform var(--t-fast)}
+.q-icon-btn:hover{background:rgba(255,255,255,.12);color:var(--ink-0)}
+.q-icon-btn:active{transform:scale(.9)}
+
+.q-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 18px 22px;
+  overscroll-behavior:contain;touch-action:pan-y}
+.q-body{font-size:var(--q-size,19px);line-height:1.86;color:var(--ink-0);word-break:break-word;
+  transition:font-size var(--t-fast) var(--e-out)}
+.q-body p{margin:0 0 .62em}
+.q-body p:last-child{margin-bottom:0}
+.q-body .q-idx{color:var(--brand-300);font-weight:700;margin-right:.35em}
+.q-body mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:middle}
+.q-body mjx-container svg{color:inherit}
+.q-body .q-empty{color:var(--ink-3);font-size:14px;line-height:1.9}
+.q-foot{flex:0 0 auto;height:44px;display:flex;align-items:center;gap:9px;padding:0 14px;
+  border-top:1px solid rgba(255,255,255,.08);color:var(--ink-3);font-size:11px}
+.q-foot i{font-size:11px}
+.q-foot .pen-slider{flex:1}
+.q-size-val{font-family:var(--font-num);font-size:11px;color:var(--ink-2);min-width:20px;text-align:right}
+.q-edit-mode{outline:1px dashed var(--brand-line);outline-offset:6px;border-radius:6px}
+
+/* ---------- 分隔条：常态一条 10% 白线，悬停/拖拽转品牌绿 ---------- */
+.splitter{flex:0 0 12px;display:flex;align-items:center;justify-content:center;cursor:col-resize;
+  touch-action:none;position:relative;z-index:3}
+.sp-line{width:2px;height:46px;border-radius:1px;background:var(--jt-gutter);
+  transition:background var(--t-fast),height var(--t-base) var(--e-out)}
+.sp-dot{position:absolute;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.22);
+  transition:background var(--t-fast),transform var(--t-base) var(--e-out)}
+.splitter:hover .sp-line,.splitter.dragging .sp-line{background:var(--brand);height:86px}
+.splitter:hover .sp-dot,.splitter.dragging .sp-dot{background:var(--brand);transform:scale(0)}
+
+/* ---------- 右侧书写区 ---------- */
+.board-pane{position:relative;flex:1 1 auto;min-width:0;overflow:hidden;background:var(--board)}
+.board-host{position:absolute;inset:0}
+#main-canvas{display:block;touch-action:none;cursor:crosshair;background:transparent}
+
+.teach-topright{position:absolute;top:16px;right:20px;display:flex;flex-direction:column;align-items:flex-end;
+  pointer-events:none;z-index:6}
+.teach-topright #clock{font-size:18px;font-weight:600;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.5);
+  font-variant-numeric:tabular-nums}
+.teach-topright #page-ind{font-size:13px;color:rgba(255,255,255,.75);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+
+.back-fab{position:absolute;bottom:22px;left:20px;z-index:8;width:56px;height:56px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;cursor:pointer;
+  background-color:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);
+  transition:transform .2s,background .2s}
+.back-fab:hover{background:rgba(255,255,255,.26)}
+.back-fab:active{transform:scale(.88)}
+
+#teach-toolbar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:50}
+#teach-toolbar.pop-open{z-index:60}
+
+.page-nav{position:absolute;bottom:22px;right:20px;z-index:8;display:flex;align-items:center;gap:2px;
+  height:56px;padding:4px 8px;border-radius:30px}
+.page-btn{width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:rgba(255,255,255,.82);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;margin-left:2px;
+  transition:background var(--t-fast),transform var(--t-fast)}
+.page-btn:hover{background:rgba(255,255,255,.15)}
+.page-btn:active{transform:scale(.86)}
+.page-btn:disabled{opacity:.35;cursor:not-allowed;background:transparent;transform:none}
+
+/* ============================================================
+   浮窗：板中板 / 配图白板
+   ============================================================ */
+.float-layer{position:fixed;inset:0;z-index:6400;display:none;pointer-events:none}
+.float-layer.on{display:block}
+
+.float-win{position:absolute;display:flex;flex-direction:column;overflow:hidden;pointer-events:auto;
+  border-radius:var(--r-lg);background:var(--board);border:2px solid rgba(45,195,96,.55);
+  box-shadow:0 26px 70px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06) inset;
+  transition:width .3s var(--e-out),height .3s var(--e-out),opacity .2s var(--e-out)}
+.float-win.closing{opacity:0;transform:scale(.97);pointer-events:none}
+.float-win.pop{z-index:1}
+
+.float-head{position:relative;height:32px;flex:0 0 32px;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;
+  background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.08);cursor:grab;touch-action:none;
+  user-select:none}
+.float-head.dragging{cursor:grabbing}
+.float-grip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:3px;border-radius:2px;
+  background:rgba(255,255,255,.34);transition:background .2s,width .2s}
+.float-head:hover .float-grip{background:rgba(255,255,255,.62);width:52px}
+.float-title{font-size:11px;color:rgba(255,255,255,.5);letter-spacing:1px;margin-right:auto;
+  display:flex;align-items:center;gap:6px;pointer-events:none}
+.float-title i{font-size:10px;color:var(--brand-300)}
+.float-btn{width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:rgba(255,255,255,.68);
+  font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .16s,color .16s,transform .16s}
+.float-btn:hover{background:rgba(255,255,255,.14);color:#fff}
+.float-btn:active{transform:scale(.9)}
+.float-btn.on{background:var(--brand-soft);color:var(--brand-200)}
+.float-btn.close:hover{background:rgba(255,59,48,.28);color:#FF8B85}
+
+.float-body{position:relative;flex:1;min-height:0;background:var(--board);cursor:crosshair;touch-action:none}
+.float-body canvas{position:absolute;inset:0;display:block;touch-action:none}
+.float-foot{height:38px;flex:0 0 38px;display:flex;align-items:center;gap:6px;padding:0 8px;
+  background:rgba(255,255,255,.05);border-top:1px solid rgba(255,255,255,.08);overflow:hidden}
+
+/* 右下角缩放手柄：两条斜线，和标题栏拖动条同一种白 */
+.float-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;z-index:6;cursor:nwse-resize;touch-action:none;
+  background:linear-gradient(135deg,transparent 46%,rgba(255,255,255,.28) 46%,rgba(255,255,255,.28) 54%,transparent 54%,
+    transparent 66%,rgba(255,255,255,.28) 66%,rgba(255,255,255,.28) 74%,transparent 74%)}
+.float-resize:hover{background:linear-gradient(135deg,transparent 46%,var(--brand-300) 46%,var(--brand-300) 54%,transparent 54%,
+    transparent 66%,var(--brand-300) 66%,var(--brand-300) 74%,transparent 74%)}
+
+/* 收起后的胶囊：与底部工具栏同为胶囊比例，另加一层柔和投影 */
+.float-pill{position:absolute;display:none;align-items:center;gap:8px;height:44px;padding:0 16px 0 14px;
+  border-radius:var(--r-pill);background-color:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--sh-2);
+  color:#fff;font-size:12.5px;cursor:grab;user-select:none;pointer-events:auto;touch-action:none;
+  transition:transform var(--t-fast),background var(--t-fast)}
+.float-pill.on{display:flex}
+.float-pill:hover{background-color:rgba(255,255,255,.24)}
+.float-pill:active{cursor:grabbing;transform:scale(.97)}
+.float-pill i{font-size:13px;color:var(--brand-200)}
+.float-pill .pill-note{font-family:var(--font-num);font-size:10.5px;color:var(--ink-3);margin-left:2px}
+
+/* 配图白板的缩放读数 */
+.fig-zoom{font-family:var(--font-num);font-size:10.5px;color:var(--ink-3);min-width:40px;text-align:center;margin:0 2px}
+
+/* 配图截取后在白板上的提示 */
+.fig-tip{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:5px 12px;border-radius:var(--r-pill);
+  background:rgba(4,10,18,.55);border:1px solid rgba(255,255,255,.12);color:var(--ink-3);font-size:10.5px;
+  pointer-events:none;white-space:nowrap;transition:opacity var(--t-slow) var(--e-out)}
+
+/* 书写区变窄（分栏拖宽 / 窗口小）：工具栏图标化 + 页码键上移，
+   两件东西永远不会叠在一起。阈值与 teach.js 的 720 一致。 */
+/* 书写区变窄：先收窄按钮但保留文字标签（与原版 1180 断点同一思路，
+   只收不藏），页码键移到右上角，把底部横向空间让给工具栏和返回键；
+   再窄到放不下三个悬浮组时（.tiny）才让标签让位给图标 */
+.board-pane.compact .tool-btn{width:48px;height:44px;margin:0 1px;border-radius:22px}
+.board-pane.compact .tool-btn i{font-size:16px}
+.board-pane.compact .tool-btn span{font-size:9px}
+.board-pane.compact #teach-toolbar{height:50px;padding:3px;border-radius:25px;bottom:14px}
+.board-pane.compact .tool-indicator{height:44px;border-radius:22px;top:3px}
+.board-pane.compact .page-nav{top:64px;right:14px;bottom:auto;height:42px;padding:2px 4px;border-radius:21px}
+.board-pane.compact .page-btn{width:34px;height:34px;font-size:13px;margin-left:1px}
+.board-pane.compact .back-fab{width:46px;height:46px;font-size:15px;bottom:14px;left:14px}
+
+.board-pane.tiny .tool-btn{width:40px}
+.board-pane.tiny .tool-btn span{display:none}
+/* 返回键占住左下角时，工具栏往右让半个身位，视觉上仍落在剩余空间的中间 */
+.board-pane.tiny:not(.nano) #teach-toolbar{left:calc(50% + 26px)}
+/* 再窄（<400px 书写区）连返回键都放不下了，入口收进「更多 → 返回准备界面」 */
+.board-pane.nano .back-fab{display:none}
+
+/* 小屏：底栏图标化，避免和页码键打架（原 app.css 73-83 的同一处理） */
+@media (max-width:1180px){
+  .tool-btn{width:50px}
+  #teach-toolbar{height:52px;border-radius:26px;padding:3px}
+  .tool-btn{height:46px;border-radius:23px}
+  .tool-indicator{height:46px;border-radius:23px;top:3px}
+}
+@media (max-width:900px){
+  .q-pane{min-width:250px;max-width:58%}
+  .tool-btn{width:42px;height:40px;margin:0 1px;border-radius:20px}
+  .tool-btn i{font-size:16px}
+  .tool-btn span{display:none}
+  #teach-toolbar{height:46px;border-radius:23px;bottom:12px}
+  .tool-indicator{height:40px;border-radius:20px;top:3px}
+  .page-nav{bottom:12px;right:10px;height:40px}
+  .page-btn{width:32px;height:32px;font-size:13px}
+}
+/* 竖屏手机：上下排布，题目区固定占 38% 高，书写区在下方 */
+@media (max-width:640px){
+  .teach{flex-direction:column}
+  .q-pane{width:auto;max-width:none;min-width:0;flex:0 0 38%;margin:10px 10px 0;border-radius:var(--r-md)}
+  .splitter{display:none}
+  .board-pane{flex:1 1 auto}
+  .q-foot{height:40px}
+  .q-scroll{padding:12px 14px 14px}
+}

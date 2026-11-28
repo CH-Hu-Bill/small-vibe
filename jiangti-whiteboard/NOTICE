@@ -1,0 +1,105 @@
+ParkerEasiNote（快捷白板10）
+========================================
+
+版权所有 (c) 2026 ParkerStudio
+
+本项目（以下简称“作品”）的全部著作权归原作者 ParkerStudio 所有。
+
+本 GitHub 仓库 https://github.com/pythonWsr/ParkerEasiNote 由 pythonWsr
+受原作者委托代为创建、上传与日常维护。pythonWsr 仅作为代理上传者
+（authorized uploader）行动，不主张对作品的任何著作权，也不代表原作者
+作出超出其授权范围的任何承诺。
+
+作品的许可方式以仓库根目录的 LICENSE（MIT License）为准，该许可在取得
+原作者同意的前提下适用。若本 NOTICE 与作者的原始说明存在冲突，以作者的
+说明为准。
+
+----- 在线版与本地完整版说明 -----
+
+仓库根目录的 index.html 为应用入口。在线版通过 web/ 目录部署到 GitHub Pages，
+其中的 web/index.html 以 iframe 内嵌 web/src/index.html（根目录源码的同步副本）。
+
+在线版与本地完整版功能一致。用户在任何环境中使用 AI 功能的费用、损失、
+数据泄露风险均由用户自行承担。在网页环境中录入第三方 API Key 存在固有风险
+（网络截获、浏览器扩展读取、页面篡改、共享设备泄漏等），一旦泄漏可能产生
+未经授权的调用、配额消耗与费用。据此声明：
+
+1. 用户不应在任何不受其自身控制的网页环境中录入 API Key。
+2. 在线版及本地完整版均按「现状」提供，对其可用性、完整性与安全性不作任何
+   明示或默示的保证。
+3. 用户自行录入并使用 API Key 或相关 AI 服务产生的任何费用、损失、数据泄露
+   或法律纠纷，均由用户自行承担。
+4. 与软件功能、缺陷及使用相关的问题，请联系原作者 ParkerStudio 反馈。
+
+----- English -----
+
+Copyright (c) 2026 ParkerStudio. All rights reserved.
+
+This repository is published and maintained on GitHub by pythonWsr solely
+as an authorized uploader acting on behalf of the original author,
+ParkerStudio. pythonWsr claims no copyright in the work and makes no
+commitments on the author's behalf beyond the author's own authorization.
+
+The work is distributed under the MIT License (see LICENSE) with the
+author's consent. Where this NOTICE and the author's instructions conflict,
+the author's instructions prevail.
+
+Any third-party components remain under their respective licenses.
+
+----- Online Version and Local Full Version -----
+
+The index.html in the repository root is the application entry point. The
+online version is deployed to GitHub Pages from the web/ directory, where
+web/index.html embeds web/src/index.html (a synced copy of the root sources)
+in an iframe.
+
+The online version and the local full version provide identical features. Any
+costs, losses or data-disclosure risks arising from the user's use of AI
+features in any environment are borne solely by the user. Entering a third-party
+API Key in a web environment carries inherent risks (interception in transit,
+reading by browser extensions, page tampering, leakage on shared devices, etc.);
+once leaked, the key may result in unauthorised calls, quota consumption and
+charges. Accordingly:
+
+1. Users must not enter an API Key in any web environment outside their own control.
+2. The online version and the local full version are provided "AS IS", without
+   warranties of any kind, express or implied, including as to availability,
+   integrity or security.
+3. Any charges, losses, data disclosure or legal disputes arising from a user
+   entering and using an API Key or related AI services are borne solely by the user.
+4. Questions concerning the software's functionality, defects or usage should be
+   directed to the original author, ParkerStudio.
+
+----- pr.py / prlib/ / docs/PR.md 专有声明 -----
+
+pr.py、prlib/ 目录与 docs/PR.md 为 pythonWsr 独立编写的工具与文档，不属于
+本仓库原有作品（快捷白板10 / ParkerEasiNote），亦非其衍生作品。上述内容不适用
+本仓库根目录 LICENSE 中的 MIT 协议，版权归 pythonWsr 所有，保留所有权利。
+详见 LICENSE-PRPY。
+
+本仓库原有作品（快捷白板10 / ParkerEasiNote）的著作权仍归原作者 ParkerStudio
+所有，其 MIT 授权不受本节影响。
+
+----- English -----
+
+pr.py / prlib/ / docs/PR.md — Proprietary Notice
+
+pr.py, the prlib/ directory and docs/PR.md are independent works authored
+solely by pythonWsr. They are not part of, nor derived from, the original
+ParkerEasiNote work, and are NOT covered by the MIT License in the
+repository root LICENSE file. All rights reserved. See LICENSE-PRPY.
+
+The original ParkerEasiNote work remains copyright (c) 2026 ParkerStudio
+under the MIT License; this section does not affect it.
+
+----- 版本变迁说明 -----
+
+本仓库自 2026-11 起从单文件 快捷白板10.html 升级为多文件结构，入口为 index.html，
+在线版部署于 web/ 目录。旧文件 快捷白板10.html 已移除。
+
+----- Version History -----
+
+Since November 2026 this repository has migrated from the single-file
+快捷白板10.html to a multi-file structure with index.html as the entry point;
+the online version is deployed from the web/ directory. The old file
+快捷白板10.html has been removed.
