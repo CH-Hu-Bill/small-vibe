@@ -23,8 +23,15 @@
 .q-icon-btn:hover{background:rgba(255,255,255,.12);color:var(--ink-0)}
 .q-icon-btn:active{transform:scale(.9)}
 
-.q-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 18px 22px;
+.q-scroll{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 18px 22px;
   overscroll-behavior:contain;touch-action:pan-y}
+/* 题目批注层：铺满整段题干（跟着内容一起滚），平时不吃事件，进批注模式才接管 */
+.q-anno{position:absolute;left:0;top:0;z-index:2;display:block;pointer-events:none;touch-action:none}
+.q-pane.anno-on .q-anno{pointer-events:auto;cursor:crosshair}
+.q-pane.anno-on .q-scroll{touch-action:none}
+.q-pane.anno-on{border-color:rgba(45,195,96,.55);
+  box-shadow:0 0 0 1px rgba(45,195,96,.20),var(--sh-2),inset 0 1px 0 rgba(255,255,255,.12)}
+.q-pane.anno-on .q-badge{background:rgba(45,195,96,.26);color:#DFFFF0}
 .q-body{font-size:var(--q-size,19px);line-height:1.86;color:var(--ink-0);word-break:break-word;
   transition:font-size var(--t-fast) var(--e-out)}
 .q-body p{margin:0 0 .62em}
@@ -50,6 +57,21 @@
 .q-size-val{font-family:var(--font-num);font-size:11px;font-weight:600;color:var(--brand-200);flex:0 0 auto;
   min-width:30px;text-align:center;padding:2px 0;border-radius:6px;background:rgba(45,195,96,.12)}
 .q-edit-mode{outline:1px dashed var(--brand-line);outline-offset:6px;border-radius:6px}
+
+/* 批注工具条：进批注模式时顶替字号胶囊，位置不变，不额外占高度 */
+.anno-bar{display:none;align-items:center;gap:4px;width:100%}
+.q-pane.anno-on .q-zoom{display:none}
+.q-pane.anno-on .anno-bar{display:flex}
+.q-tool{width:34px;height:30px;border:0;border-radius:9px;background:transparent;color:var(--ink-2);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12.5px;
+  transition:background var(--t-fast),color var(--t-fast),transform var(--t-fast)}
+.q-tool:hover{background:rgba(255,255,255,.12);color:var(--ink-0)}
+.q-tool:active{transform:scale(.9)}
+.q-tool.on{background:rgba(45,195,96,.20);color:var(--brand-200);box-shadow:inset 0 0 0 1px rgba(45,195,96,.30)}
+.q-tool.done{width:auto;margin-left:auto;padding:0 13px;font-size:11.5px;font-weight:600;
+  color:#062514;background:linear-gradient(180deg,#41D274,#2AAE57);box-shadow:0 2px 8px rgba(45,195,96,.28)}
+.q-tool.done:hover{background:linear-gradient(180deg,#4BDB7D,#2FB95D);color:#04190D}
+.anno-sep{width:1px;height:16px;background:rgba(255,255,255,.14);margin:0 3px}
 
 /* ---------- 分隔条：常态一条 10% 白线，悬停/拖拽转品牌绿 ---------- */
 .splitter{flex:0 0 12px;display:flex;align-items:center;justify-content:center;cursor:col-resize;
@@ -87,7 +109,9 @@
 .back-fab:hover{background:rgba(255,255,255,.26)}
 .back-fab:active{transform:scale(.88)}
 
-#teach-toolbar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:50}
+/* left 由 layoutBottom 直接算成“左边缘”，这里不能再 translateX(-50%)，
+   否则会再左移半个工具栏，看起来整条偏到书写区左边 */
+#teach-toolbar{position:absolute;bottom:22px;left:0;z-index:50}
 #teach-toolbar.pop-open{z-index:60}
 
 .page-nav{position:absolute;bottom:22px;right:20px;z-index:8;display:flex;align-items:center;gap:2px;
@@ -110,6 +134,10 @@
   box-shadow:0 26px 70px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06) inset;
   transition:width .3s var(--e-out),height .3s var(--e-out),opacity .2s var(--e-out)}
 .float-win.closing{opacity:0;transform:scale(.97);pointer-events:none}
+/* 拖拽改尺寸时不能有过渡，否则窗口会“追不上”手指 */
+.float-win.resizing{transition:none}
+/* 草稿板尺寸固定，不要尺寸过渡（否则首帧量到的宽高是动画中间值） */
+.draft-win{transition:opacity .2s var(--e-out)}
 .float-win.pop{z-index:1}
 
 .float-head{position:relative;height:32px;flex:0 0 32px;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;
@@ -120,7 +148,9 @@
   background:rgba(255,255,255,.34);transition:background .2s,width .2s}
 .float-head:hover .float-grip{background:rgba(255,255,255,.62);width:52px}
 .float-title{font-size:11px;color:rgba(255,255,255,.5);letter-spacing:1px;margin-right:auto;
-  display:flex;align-items:center;gap:6px;pointer-events:none}
+  display:flex;align-items:center;gap:6px;pointer-events:none;min-width:0;overflow:hidden;white-space:nowrap}
+.float-title em{font-style:normal;font-family:var(--font-num);font-size:10px;color:var(--brand-200);
+  background:rgba(45,195,96,.16);border-radius:4px;padding:1px 5px;letter-spacing:0}
 .float-title i{font-size:10px;color:var(--brand-300)}
 .float-btn{width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:rgba(255,255,255,.68);
   font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;
@@ -133,7 +163,9 @@
 .float-body{position:relative;flex:1;min-height:0;background:var(--board);cursor:crosshair;touch-action:none}
 .float-body canvas{position:absolute;inset:0;display:block;touch-action:none}
 .float-foot{height:38px;flex:0 0 38px;display:flex;align-items:center;gap:6px;padding:0 8px;
-  background:rgba(255,255,255,.05);border-top:1px solid rgba(255,255,255,.08);overflow:hidden}
+  /* 窄窗（手机竖屏）里工具条放不下就横向滑动，不把「插入白板」裁掉 */
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;
+  background:rgba(255,255,255,.05);border-top:1px solid rgba(255,255,255,.08)}
 
 /* 右下角缩放手柄：两条斜线，和标题栏拖动条同一种白 */
 .float-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;z-index:6;cursor:nwse-resize;touch-action:none;
@@ -143,6 +175,10 @@
     transparent 66%,var(--brand-300) 66%,var(--brand-300) 74%,transparent 74%)}
 
 /* 收起后的胶囊：与底部工具栏同为胶囊比例，另加一层柔和投影 */
+.float-foot::-webkit-scrollbar{display:none}
+/* 配图窗底部没有「插入」那种主按钮，把撤销/清空推到右边，
+   左侧留给色点与粗细，视觉上不会一整条都堆在左半截 */
+.fig-win .float-foot [data-act="undo"]{margin-left:auto}
 .float-pill{position:absolute;display:none;align-items:center;gap:8px;height:44px;padding:0 16px 0 14px;
   border-radius:var(--r-pill);background-color:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);
   -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--sh-2);

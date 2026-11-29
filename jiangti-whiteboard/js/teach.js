@@ -16,6 +16,9 @@ var LS = { size:'jt_q_size', split:'jt_q_split' };
 
 var board = null;
 var state = { pages: [], idx: 0, qSize: 19, data: null, pop: null, popAnchor: null };
+/* 题目批注：和主白板同构的第二块板，坐标铺满整段题干（跟着内容滚动） */
+var anno = { board: null, on: false, raf: 0 };
+var lastTarget = 'main';   /* 最近落笔的板：撤销跟着它走 */
 
 var el = {};
 
@@ -27,6 +30,9 @@ function cacheDom(){
   el.qBody = $('q-body');
   el.qTitle = $('q-title');
   el.qScroll = $('q-scroll');
+  el.qAnno = $('q-anno');
+  el.btnAnno = $('btn-anno');
+  el.annoBar = $('anno-bar');
   el.qSize = $('q-size');
   el.qSizeVal = $('q-size-val');
   el.splitter = $('splitter');
@@ -52,7 +58,7 @@ function ensureBoard(){
     width: 4,
     eraserSize: 64,
     maxUndo: 60,
-    onCommit: function(){}
+    onCommit: function(){ lastTarget = 'main'; }
   });
   JT.teach.board = board;
   window.addEventListener('resize', function(){ board.resize(); });
@@ -69,6 +75,91 @@ function restorePrefs(){
   if(sp >= 22 && sp <= 62) el.qPane.style.width = sp + '%';
 }
 
+/* ---------- 题目批注 ---------- */
+function ensureAnno(){
+  if(anno.board) return anno.board;
+  anno.board = JT.createBoard({
+    canvas: el.qAnno,
+    host: el.qScroll,
+    bg: 'transparent',
+    color: '#FFD166',
+    width: 3,
+    eraserSize: 36,
+    maxUndo: 30,
+    /* 画布要盖住整段题干，而不是只盖住一屏。
+       高度必须从 .q-body 量，不能用 q-scroll 的 scrollHeight ——
+       canvas 自己是 absolute，会把 scrollHeight 一起撑大，
+       下一次再量就更高，几次 resize 之后画布会无限长下去。 */
+    measure: function(){
+      var cs = getComputedStyle(el.qScroll);
+      var padB = parseFloat(cs.paddingBottom) || 0;
+      var h = el.qBody.offsetTop + el.qBody.offsetHeight + padB;
+      return {
+        w: Math.max(1, el.qScroll.clientWidth),
+        h: Math.max(el.qScroll.clientHeight, Math.ceil(h))
+      };
+    },
+    onCommit: function(){ lastTarget = 'anno'; }
+  });
+  if(window.ResizeObserver){
+    new ResizeObserver(syncAnnoSize).observe(el.qBody);
+  }
+  return anno.board;
+}
+
+function syncAnnoSize(){
+  if(!anno.board || anno.raf) return;
+  anno.raf = requestAnimationFrame(function(){
+    anno.raf = 0;
+    if(anno.board) anno.board.resize();
+  });
+}
+
+function setAnnoMode(on){
+  on = !!on;
+  var changed = (on !== anno.on);
+  ensureAnno();
+  anno.on = on;
+  el.qPane.classList.toggle('anno-on', on);
+  if(on){
+    setTool('pen');
+    syncAnnoSize();
+    if(changed) JT.toast('题目批注：直接在题干上圈画，写完点「完成」', 'fa-pen-fancy');
+  } else {
+    anno.board.resetInput();
+  }
+  paintAnnoTools();
+}
+
+function paintAnnoTools(){
+  if(!el.annoBar) return;
+  var t = anno.board ? anno.board.getTool() : 'pen';
+  el.annoBar.querySelectorAll('[data-anno]').forEach(function(b){
+    var a = b.dataset.anno;
+    if(a === 'pen' || a === 'eraser') b.classList.toggle('on', a === t);
+  });
+}
+
+function bindAnno(){
+  el.btnAnno.onclick = function(){ setAnnoMode(!anno.on); };
+  el.annoBar.addEventListener('click', function(e){
+    var b = e.target.closest('[data-anno]');
+    if(!b) return;
+    var a = b.dataset.anno;
+    if(a === 'pen' || a === 'eraser'){ setTool(a); return; }
+    if(a === 'done'){ setAnnoMode(false); return; }
+    if(a === 'undo'){
+      if(!anno.board || !anno.board.undo()) JT.toast('没有可撤销的圈画', 'fa-rotate-left');
+      return;
+    }
+    if(a === 'clear'){
+      if(!anno.board || !anno.board.elements().length) return;
+      JT.confirm({ title:'清空题目圈画？', text:'只清掉题干上的圈画，板书不受影响。', okLabel:'清空', danger:true })
+        .then(function(ok){ if(ok){ anno.board.clear(); JT.toast('已清空圈画', 'fa-check'); } });
+    }
+  });
+}
+
 /* ---------- 进入讲题 ---------- */
 function enter(data){
   state.data = data || { text:'', figure:null, title:'' };
@@ -81,7 +172,10 @@ function enter(data){
   state.idx = 0;
   board.setState({ els: [], stack: [[]], idx: 0 });
   addPage(true);
-  if(window.JTBib) JTBib.close();
+  lastTarget = 'main';
+  if(window.JTBib && JTBib.closeAll) JTBib.closeAll();
+  setAnnoMode(false);
+  if(anno.board) anno.board.setState({ els: [], stack: [[]], idx: 0 });
 
   renderQuestion();
   setupFigure();
@@ -107,6 +201,7 @@ function renderQuestion(){
   }
   el.qTitle.textContent = t;
   el.qTitle.title = t;
+  syncAnnoSize();
 }
 
 function setupFigure(){
@@ -160,20 +255,43 @@ function paintPageInd(){
 }
 
 /* ---------- 工具 ---------- */
+/* 撤销跟着“最近动过的板”走：刚在题目上圈完，撤销就先撤圈画；
+   回到主白板写一笔，撤销又回到板书。两块板各留各的历史，不会串。 */
+function undoLast(){
+  /* 正在题目上圈画时，撤销先作用于圈画；批注撤完了再回到板书 */
+  if(anno.on && anno.board && anno.board.canUndo()){
+    anno.board.undo();
+    return true;
+  }
+  if(lastTarget === 'anno' && anno.board){
+    if(anno.board.undo()) return true;
+    JT.toast('题目圈画已撤完', 'fa-rotate-left');
+    return false;
+  }
+  if(board && board.undo()) return true;
+  JT.toast('没有可撤销的笔迹', 'fa-rotate-left');
+  return false;
+}
+
 function setTool(t){
   if(!board) return;
   board.setTool(t);
   el.toolbar.querySelectorAll('.tool-btn[data-tool]').forEach(function(b){
     b.classList.toggle('active', b.dataset.tool === t);
   });
+  /* 批注模式下工具跟着走：在题目上按橡皮也是擦，而不是又画一笔 */
+  if(anno.board && anno.on) anno.board.setTool(t === 'pan' ? 'pen' : t);
+  paintAnnoTools();
   positionIndicator();
 }
 
 /* 提示条默认在窗口正中；讲题时把提示条挪到书写区正中，
    否则会压住左侧题目（原版没有左栏，所以不存在这个问题）。 */
 function syncToastShift(){
-  var q = el.qPane.getBoundingClientRect().width || 0;
-  var shift = Math.round(q / 2 + 7);
+  var r = el.qPane.getBoundingClientRect();
+  /* 竖屏（<640）是上下排布：题目占满整行，提示条该回正中间 */
+  var stacked = r.width > (el.teach.clientWidth || window.innerWidth) * 0.8;
+  var shift = stacked ? 0 : Math.round(r.width / 2 + 7);
   document.documentElement.style.setProperty('--toast-shift', shift + 'px');
 }
 
@@ -366,9 +484,10 @@ function help(){
     title:'怎么用',
     html:'<b>写</b>：直接在右侧书写，压感笔会有粗细变化。<br>' +
       '<b>擦</b>：切成橡皮，或用「手势橡皮」用手掌边缘擦。<br>' +
-      '<b>草稿</b>：点「板中板」，收起后是悬浮胶囊，点它继续写。<br>' +
-      '<b>配图</b>：点「配图」，双指缩放 / 滚轮缩放，标注会跟着图走。<br>' +
-      '<b>撤销</b>：Ctrl+Z，或点工具栏的撤销。',
+      '<b>圈题</b>：点左侧标题栏的批注按钮，可直接在题干上圈画；写完点「完成」。<br>' +
+      '<b>草稿</b>：点「板中板」新建一块，可同时开多块；「抓手」能四处漫游。<br>' +
+      '<b>配图</b>：点「配图」，双指缩放 / 滚轮缩放，标注会跟着图走，也能用橡皮擦。<br>' +
+      '<b>撤销</b>：Ctrl+Z，或点工具栏的撤销（作用于最近落笔的那块板）。',
     okLabel:'知道了'
   });
 }
@@ -418,6 +537,8 @@ function editQuestion(){
 function backToPrep(){
   var dirty = board && board.elements().length > 0;
   var go = function(){
+    setAnnoMode(false);
+    if(window.JTBib && JTBib.closeAll) JTBib.closeAll();
     el.scene.classList.add('hidden');
     el.scenePrep.classList.remove('hidden');
     document.documentElement.style.setProperty('--toast-shift', '0px');
@@ -429,19 +550,14 @@ function backToPrep(){
     .then(function(ok){ if(ok) go(); });
 }
 
-/* ---------- 分隔条 ---------- */
+/* ---------- 分隔条 ----------
+   和浮窗拖动同一套写法：move/up 挂 window，不依赖指针捕获。 */
 function bindSplitter(){
   var drag = null;
-  el.splitter.addEventListener('pointerdown', function(e){
-    if(e.button !== undefined && e.button !== 0) return;
-    e.preventDefault();
-    el.splitter.setPointerCapture(e.pointerId);
-    el.splitter.classList.add('dragging');
-    var r = el.teach.getBoundingClientRect();
-    drag = { x:e.clientX, w:el.qPane.getBoundingClientRect().width, total:r.width, raf:0 };
-  });
-  el.splitter.addEventListener('pointermove', function(e){
+
+  function move(e){
     if(!drag) return;
+    if(e.pointerId !== drag.id) return;
     var w = Math.max(280, Math.min(drag.total * 0.64, drag.w + (e.clientX - drag.x)));
     el.qPane.style.width = w + 'px';
     if(!drag.raf){
@@ -449,26 +565,44 @@ function bindSplitter(){
         if(!drag) return;
         drag.raf = 0;
         board.resize();
+        syncAnnoSize();
       });
     }
-  });
+  }
+
   function end(e){
     if(!drag) return;
-    try{ el.splitter.releasePointerCapture(e.pointerId); }catch(err){}
+    if(e && e.pointerId !== undefined && e.pointerId !== drag.id) return;
+    try{ el.splitter.releasePointerCapture(e && e.pointerId); }catch(err){}
     el.splitter.classList.remove('dragging');
     syncToastShift();
     var pct = el.qPane.getBoundingClientRect().width / el.teach.getBoundingClientRect().width * 100;
     try{ localStorage.setItem(LS.split, pct.toFixed(2)); }catch(err){}
     drag = null;
     board.resize();
+    syncAnnoSize();
     positionIndicator();
   }
-  el.splitter.addEventListener('pointerup', end);
-  el.splitter.addEventListener('pointercancel', end);
+
+  el.splitter.addEventListener('pointerdown', function(e){
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    try{ el.splitter.setPointerCapture(e.pointerId); }catch(err){}
+    el.splitter.classList.add('dragging');
+    var r = el.teach.getBoundingClientRect();
+    drag = { id:e.pointerId, x:e.clientX, w:el.qPane.getBoundingClientRect().width, total:r.width, raf:0 };
+  });
+
+  window.addEventListener('pointermove', move, { passive:false });
+  window.addEventListener('pointerup', end, true);
+  window.addEventListener('pointercancel', end, true);
+  window.addEventListener('blur', function(){ if(drag) end(null); });
+
   el.splitter.addEventListener('dblclick', function(){
     el.qPane.style.width = '38%';
     try{ localStorage.removeItem(LS.split); }catch(err){}
     board.resize();
+    syncAnnoSize();
     syncToastShift();
   });
 }
@@ -513,7 +647,8 @@ function layoutBottom(){
   var center = P / 2;
   var lo = fit.left + fit.T / 2, hi = fit.right - fit.T / 2;
   if(hi < lo) center = (lo + hi) / 2; else center = Math.min(Math.max(center, lo), hi);
-  bar.style.left = Math.round(center) + 'px';
+  /* center 是“中心”，元素定位用的是左边缘 */
+  bar.style.left = Math.round(center - fit.T / 2) + 'px';
   positionIndicator();
 }
 
@@ -555,11 +690,9 @@ function init(){
     closePop();
     setTool('eraser');
   };
-  $('tool-undo').onclick = function(){
-    if(!board.undo()) JT.toast('没有可撤销的笔迹', 'fa-rotate-left');
-  };
+  $('tool-undo').onclick = function(){ undoLast(); };
   $('tool-clear').onclick = clearPage;
-  $('tool-bib').onclick = function(){ closePop(); JTBib.toggle(); };
+  $('tool-bib').onclick = function(){ closePop(); JTBib.create(); };
   $('tool-fig').onclick = function(){
     if(this.disabled) return;
     closePop();
@@ -579,10 +712,12 @@ function init(){
     el.qPane.style.setProperty('--q-size', state.qSize + 'px');
     el.qSizeVal.textContent = state.qSize;
     JT.sliderFill(this);
+    syncAnnoSize();
     try{ localStorage.setItem(LS.size, String(state.qSize)); }catch(e){}
   };
   JT.sliderFill(el.qSize);
 
+  bindAnno();
   bindSplitter();
   watchBoardWidth();
   tick();
@@ -592,8 +727,12 @@ function init(){
     if(el.scene.classList.contains('hidden')) return;
     var tag = (document.activeElement && document.activeElement.tagName) || '';
     if(/INPUT|TEXTAREA/.test(tag)) return;
-    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); board.undo(); return; }
-    if(e.key === 'Escape'){ closePop(); return; }
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undoLast(); return; }
+    if(e.key === 'Escape'){
+      if(anno.on){ setAnnoMode(false); return; }
+      closePop();
+      return;
+    }
     if(e.key === 'PageDown'){ e.preventDefault(); goPage(state.idx + 1); }
     if(e.key === 'PageUp'){ e.preventDefault(); goPage(state.idx - 1); }
   });

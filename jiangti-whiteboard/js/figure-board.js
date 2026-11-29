@@ -3,7 +3,7 @@
    · 独立世界：图片与笔迹共用同一套 transform，放大时标注跟图一起走，不会脱图
    · 独立数据：自己的元素数组与撤销栈，和主白板互不影响
    · 交互：单指书写；双指捏合缩放 + 平移；滚轮缩放；「抓手」单指平移
-   · 收起：变成可拖动胶囊，点一下原地展开
+   · 所有按钮走同一条事件委托：不会再出现“点了没反应”的死按钮
    ============================================================ */
 (function(){
 'use strict';
@@ -26,13 +26,13 @@ function build(){
   layer.innerHTML =
     '<div class="float-win fig-win" id="fig-win">' +
       '<div class="float-head" id="fig-head">' +
-        '<span class="float-title"><i class="fas fa-image"></i>配图白板</span>' +
+        '<span class="float-title"><i class="fas fa-image"></i>配图</span>' +
         '<span class="fig-zoom" id="fig-zoom">100%</span>' +
         '<button class="float-btn" data-act="out" title="缩小"><i class="fas fa-minus"></i></button>' +
         '<button class="float-btn" data-act="in" title="放大"><i class="fas fa-plus"></i></button>' +
         '<button class="float-btn" data-act="fit" title="适应窗口"><i class="fas fa-expand"></i></button>' +
         '<button class="float-btn" data-act="hand" title="抓手：单指拖动画面"><i class="fas fa-hand"></i></button>' +
-        '<button class="float-btn" data-act="collapse" title="收起为悬浮窗"><i class="fas fa-chevron-down"></i></button>' +
+        '<button class="float-btn" data-act="collapse" title="收起为悬浮胶囊"><i class="fas fa-chevron-down"></i></button>' +
         '<button class="float-btn close" data-act="close" title="关闭"><i class="fas fa-times"></i></button>' +
       '</div>' +
       '<div class="float-body" id="fig-body">' +
@@ -54,14 +54,12 @@ function build(){
     canvas: canvas, host: body, bg: '#0A1A14',
     color: pen.color, width: pen.width, eraserSize: 48,
     pinch: true, minZoom: .25, maxZoom: 8, maxUndo: 40,
-    onView: function(v){
-      var z = layer.querySelector('#fig-zoom');
-      if(z) z.textContent = Math.round(v.k * 100) + '%';
-    },
+    imageRadius: 6,   /* 配图是“看清原图”，只留一点点圆角，别裁掉图形边角 */
+    onView: syncZoom,
     onCommit: updateNote
   });
 
-  /* 工具条 */
+  /* ---------- 底部工具条 ---------- */
   var foot = layer.querySelector('#fig-foot');
   var html = '';
   COLORS.forEach(function(c, i){
@@ -72,47 +70,40 @@ function build(){
     '<button class="bib-mini" data-w="2" title="细">细</button>' +
     '<button class="bib-mini" data-w="6" title="粗">粗</button>' +
     '<span class="bib-sep"></span>' +
+    '<button class="bib-mini" data-act="eraser" title="橡皮"><i class="fas fa-eraser"></i></button>' +
     '<button class="bib-mini" data-act="undo" title="撤销"><i class="fas fa-rotate-left"></i></button>' +
-    '<button class="bib-mini" data-act="clear" title="清空标注"><i class="fas fa-trash"></i></button>' +
-    '<button class="bib-mini primary" data-act="fit" title="回到适应窗口">适应</button>';
+    '<button class="bib-mini" data-act="clear" title="清空标注"><i class="fas fa-trash"></i></button>';
   foot.innerHTML = html;
 
-  foot.querySelectorAll('.bib-dot').forEach(function(d){
-    d.onclick = function(){
-      pen.color = d.dataset.c;
-      board.setPen({ color: pen.color });
-      foot.querySelectorAll('.bib-dot').forEach(function(x){ x.classList.toggle('on', x === d); });
-    };
+  /* ---------- 统一事件委托 ----------
+     之前是每个按钮单独 querySelector 绑事件，标题栏和工具条里各有一个
+     data-act="fit" 时只有第一个被绑上，第二个就是死按钮。
+     改成容器级委托后，同一个动作出现在几处都能用。 */
+  layer.addEventListener('click', function(e){
+    var t = e.target.closest('[data-act],[data-c],[data-w]');
+    if(!t || !layer.contains(t)) return;
+
+    if(t.dataset.c){ pickColor(t); return; }
+    if(t.dataset.w){ pickWidth(+t.dataset.w); return; }
+
+    switch(t.dataset.act){
+      case 'out': zoomStep(1 / 1.2); break;
+      case 'in': zoomStep(1.2); break;
+      case 'fit': board.fit(); break;
+      case 'hand': toggleHand(); break;
+      case 'eraser': toggleEraser(); break;
+      case 'collapse': collapse(); break;
+      case 'close': closeAll(); break;
+      case 'undo':
+        if(!board.undo()) JT.toast('没有可撤销的标注', 'fa-rotate-left');
+        updateNote();
+        break;
+      case 'clear': clearMarks(); break;
+      case 'expand': expand(); break;
+    }
   });
-  foot.querySelector('[data-w="2"]').onclick = function(){ pen.width = 2; board.setPen({ width:2 }); };
-  foot.querySelector('[data-w="6"]').onclick = function(){ pen.width = 6; board.setPen({ width:6 }); };
-  foot.querySelector('[data-act="undo"]').onclick = function(){
-    if(!board.undo()) JT.toast('没有可撤销的标注', 'fa-rotate-left');
-    updateNote();
-  };
-  foot.querySelector('[data-act="clear"]').onclick = function(){
-    if(!board.elements().length) return;
-    JT.confirm({ title:'清空标注？', text:'只清掉配图上的批注，图片和主白板都不受影响。', okLabel:'清空', danger:true })
-      .then(function(ok){ if(ok){ board.clear(); updateNote(); } });
-  };
-  foot.querySelector('[data-act="fit"]').onclick = function(){ board.fit(); };
 
-  layer.querySelector('[data-act="out"]').onclick = function(){ zoomStep(1 / 1.2); };
-  layer.querySelector('[data-act="in"]').onclick = function(){ zoomStep(1.2); };
-  layer.querySelector('[data-act="fit"]').onclick = function(){ board.fit(); };
-  layer.querySelector('[data-act="collapse"]').onclick = collapse;
-  layer.querySelector('[data-act="close"]').onclick = closeAll;
-
-  var handBtn = layer.querySelector('[data-act="hand"]');
-  handBtn.onclick = function(){
-    var next = board.getTool() !== 'pan';
-    board.setTool(next ? 'pan' : 'pen');
-    handBtn.classList.toggle('on', next);
-    body.style.cursor = next ? 'grab' : 'crosshair';
-    JT.toast(next ? '抓手模式：拖动画面' : '回到书写', next ? 'fa-hand' : 'fa-pen');
-  };
-
-  /* 标题栏拖动 */
+  /* ---------- 标题栏拖动 ---------- */
   var head = layer.querySelector('#fig-head');
   var basePos = { left:0, top:0 };
   head.addEventListener('pointerdown', function(){
@@ -129,7 +120,7 @@ function build(){
     onEnd: function(){ head.classList.remove('dragging'); }
   });
 
-  /* 缩放窗口 */
+  /* ---------- 拖右下角改窗口大小 ---------- */
   var rz = layer.querySelector('#fig-resize'), baseSize = null;
   JT.dragify(rz, function(dx, dy){
     if(!baseSize) return;
@@ -142,19 +133,20 @@ function build(){
     win.style.height = size.h + 'px';
     board.resize(true);   /* 图与笔迹一起按比例跟着窗口缩放 */
   }, {
-    onStart: function(){ baseSize = { w:size.w, h:size.h }; },
-    onEnd: function(){ baseSize = null; board.resize(true); }
+    onStart: function(){ baseSize = { w:size.w, h:size.h }; win.classList.add('resizing'); },
+    onEnd: function(){ baseSize = null; win.classList.remove('resizing'); board.resize(true); }
   });
 
-  /* 滚轮缩放（以光标为锚点） */
+  /* 滚轮缩放（以光标为锚点）；Ctrl/⌘ + 滚轮也走同一条 */
   canvas.addEventListener('wheel', function(e){
     e.preventDefault();
     board.zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.09 : 1 / 1.09);
   }, { passive:false });
 
+  /* 双击空白：回到适应窗口 */
   canvas.addEventListener('dblclick', function(){ board.fit(); });
 
-  /* 胶囊 */
+  /* ---------- 收起胶囊 ---------- */
   var pillBase = { left:0, top:0 };
   JT.dragify(pill, function(dx, dy){
     pillPos.left = pillBase.left + dx;
@@ -174,10 +166,78 @@ function build(){
 
   window.addEventListener('resize', function(){
     if(!open) return;
+    /* 旋转屏幕 / 改窗口大小后，窗户不能比视口还大 */
+    var maxW = Math.max(320, window.innerWidth - 24);
+    var maxH = Math.max(280, window.innerHeight - 120);
+    if(size.w > maxW || size.h > maxH){
+      size.w = Math.min(size.w, maxW);
+      size.h = Math.min(size.h, maxH);
+    }
     clampWin(); paintWin();
     clampPill(); paintPill();
     board.resize();
   });
+}
+
+/* ---------- 工具状态 ---------- */
+function syncZoom(v){
+  var z = layer && layer.querySelector('#fig-zoom');
+  if(z) z.textContent = Math.round((v ? v.k : 1) * 100) + '%';
+}
+
+function syncToolUI(){
+  if(!board) return;
+  var tool = board.getTool();
+  var hb = layer && layer.querySelector('[data-act="hand"]');
+  var eb = layer && layer.querySelector('[data-act="eraser"]');
+  if(hb) hb.classList.toggle('on', tool === 'pan');
+  if(eb) eb.classList.toggle('on', tool === 'eraser');
+  if(body) body.style.cursor = tool === 'pan' ? 'grab' : 'crosshair';
+}
+
+/* 抓手是「漫游」模式：单指拖动画面。切回笔时要顺手把光标与按钮一起复位 */
+function usePen(){
+  if(board.getTool() === 'pen') return;
+  board.setTool('pen');
+  syncToolUI();
+}
+
+function toggleHand(){
+  var next = board.getTool() !== 'pan';
+  board.setTool(next ? 'pan' : 'pen');
+  syncToolUI();
+  if(next) JT.toast('抓手：单指拖动画面，再点一次回到书写', 'fa-hand');
+}
+
+function toggleEraser(){
+  var next = board.getTool() !== 'eraser';
+  board.setTool(next ? 'eraser' : 'pen');
+  syncToolUI();
+  if(next) JT.toast('橡皮：擦掉配图上的标注', 'fa-eraser');
+}
+
+function pickColor(d){
+  usePen();
+  pen.color = d.dataset.c;
+  board.setPen({ color: pen.color });
+  layer.querySelectorAll('.bib-dot').forEach(function(x){ x.classList.toggle('on', x === d); });
+}
+
+function pickWidth(w){
+  usePen();
+  pen.width = w;
+  board.setPen({ width:w });
+  layer.querySelectorAll('[data-w]').forEach(function(x){ x.classList.toggle('on', +x.dataset.w === w); });
+}
+
+function clearMarks(){
+  if(!board.elements().length) return;
+  JT.confirm({ title:'清空标注？', text:'只清掉配图上的批注，图片和主白板都不受影响。', okLabel:'清空', danger:true })
+    .then(function(ok){
+      if(!ok) return;
+      board.clear();
+      updateNote();
+    });
 }
 
 function raise(){ JT.raiseLayer(layer); }
@@ -187,6 +247,7 @@ function zoomStep(f){
   board.zoomAt(r.left + r.width / 2, r.top + r.height / 2, f);
 }
 
+/* ---------- 几何 ---------- */
 function clampWin(){
   var vw = window.innerWidth, vh = window.innerHeight;
   pos.left = Math.max(0, Math.min(vw - size.w, pos.left));
@@ -215,13 +276,14 @@ function updateNote(){
   if(note) note.textContent = n ? n + ' 笔' : '';
 }
 
-/* 载入一张新配图：换图时清空上一题的标注与历史 */
+/* ---------- 载入新配图 ---------- */
 function setFigure(dataUrl){
   build();
   if(!dataUrl){ hasFigure = false; return; }
   hasFigure = true;
   var img = new Image();
   img.onload = function(){
+    board.resetInput();
     board.setBg('#0A1A14');
     board.setState({ els:[], stack:[[]], idx:0 });
     /* 窗口可能还没显示（宽高为 0），先不 fit，等 open 之后再适配 */
@@ -245,6 +307,12 @@ function openPanel(){
   open = true;
   collapsed = false;
   layer.classList.add('on');
+  /* 手机/平板竖屏：窗户不能比屏幕还宽，否则标题栏按钮直接看不见 */
+  var maxW = window.innerWidth - 24, maxH = window.innerHeight - 120;
+  if(size.w > maxW || size.h > maxH){
+    size.w = Math.max(320, Math.min(size.w, maxW));
+    size.h = Math.max(280, Math.min(size.h, maxH));
+  }
   if(!placed){
     placed = true;
     /* 默认落在书写区正中偏上：不压住底部工具栏，也不压住页码键 */
@@ -252,17 +320,18 @@ function openPanel(){
     var r = bp ? bp.getBoundingClientRect() : { left:0, width:window.innerWidth };
     pos.left = Math.max(12, r.left + (r.width - size.w) / 2);
     pos.top = Math.max(12, (window.innerHeight - size.h) / 2 - 26);
-    /* 板中板已经开着的话，配图窗往上错开，避免整个盖住草稿 */
-    var bib = document.getElementById('bib-layer');
-    if(bib && bib.classList.contains('on')){ pos.left -= 30; pos.top -= 40; }
+    /* 草稿板已经开着的话，配图窗往上错开，两层标题栏都露出来 */
+    if(window.JTBib && JTBib.count && JTBib.count() > 0){ pos.left -= 36; pos.top -= 48; }
   }
   clampWin();
   paintWin();
   win.classList.remove('hidden');
   pill.classList.remove('on');
+  syncToolUI();
   raise();
   board.resize();
   if(needFit){ board.fit(); needFit = false; }
+  syncZoom({ k: board.getView().k });
   if(hint) hint.style.display = board.elements().length ? 'none' : '';
 }
 
@@ -275,6 +344,7 @@ function collapse(){
   clampPill();
   paintPill();
   win.classList.add('hidden');
+  board.resetInput();
   JT.raiseLayer(layer);
   JT.toast('配图已收起，点胶囊继续看', 'fa-image');
 }
@@ -288,12 +358,16 @@ function expand(){
   paintWin();
   raise();
   board.resize();
+  syncZoom({ k: board.getView().k });
 }
 
 function closeAll(){
   if(!open) return;
   open = false;
   collapsed = false;
+  board.resetInput();
+  usePen();
+  syncToolUI();
   layer.classList.remove('on');
   pill.classList.remove('on');
 }

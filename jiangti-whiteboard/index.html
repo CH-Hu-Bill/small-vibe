@@ -162,14 +162,26 @@
         <div class="q-head">
           <span class="q-badge">题目</span>
           <span class="q-title" id="q-title">第 1 题</span>
+          <button class="q-icon-btn" id="btn-anno" title="在题目上圈画"><i class="fas fa-pen-fancy"></i></button>
           <button class="q-icon-btn" id="q-edit" title="编辑题目"><i class="fas fa-pen-to-square"></i></button>
         </div>
-        <div class="q-scroll" id="q-scroll"><div class="q-body" id="q-body"></div></div>
+        <div class="q-scroll" id="q-scroll">
+          <div class="q-body" id="q-body"></div>
+          <canvas class="q-anno" id="q-anno"></canvas>
+        </div>
         <div class="q-foot">
           <div class="q-zoom" id="q-zoom">
             <i class="fas fa-font"></i>
             <input type="range" id="q-size" class="pen-slider" min="14" max="34" step="1" value="19" aria-label="题目字号">
             <span class="q-size-val" id="q-size-val">19</span>
+          </div>
+          <div class="anno-bar" id="anno-bar">
+            <button class="q-tool on" data-anno="pen" title="圈画"><i class="fas fa-pen"></i></button>
+            <button class="q-tool" data-anno="eraser" title="擦掉圈画"><i class="fas fa-eraser"></i></button>
+            <span class="anno-sep"></span>
+            <button class="q-tool" data-anno="undo" title="撤销"><i class="fas fa-rotate-left"></i></button>
+            <button class="q-tool" data-anno="clear" title="清空圈画"><i class="fas fa-trash"></i></button>
+            <button class="q-tool done" data-anno="done" title="退出批注">完成</button>
           </div>
         </div>
       </aside>

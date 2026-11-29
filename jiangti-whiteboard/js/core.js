@@ -216,8 +216,8 @@ function roundedRectPath(c, x, y, w, h, r){
   c.lineTo(x, y + r);
   c.quadraticCurveTo(x, y, x + r, y);
 }
-function drawRoundedImage(c, img, x, y, w, h){
-  var r = imageRadiusOf(w, h);
+function drawRoundedImage(c, img, x, y, w, h, radius){
+  var r = (radius == null) ? imageRadiusOf(w, h) : Math.max(0, radius);
   if(r <= 0){ c.drawImage(img, x, y, w, h); return; }
   c.save();
   c.beginPath();
@@ -249,34 +249,61 @@ JT.raiseLayer = function(layer){
    比逐帧累加更稳（指针事件丢一两帧不会越拖越偏）。 */
 JT.dragify = function(handle, onMove, opt){
   opt = opt || {};
-  var start = null;
-  handle.addEventListener('pointerdown', function(e){
-    if(e.button !== undefined && e.button !== 0) return;
+  var start = null, pid = null;
+
+  function onDown(e){
+    /* 只有鼠标才看键位：触摸/笔在部分设备上 button 是 -1，
+       按老写法会被直接 return，表现就是标题栏拖不动 */
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
     if(e.target.closest('button,input,textarea,a')) return;
     e.preventDefault();
     e.stopPropagation();
     try{ handle.setPointerCapture(e.pointerId); }catch(err){}
+    pid = (e.pointerId == null) ? null : e.pointerId;
     start = { x:e.clientX, y:e.clientY, moved:false };
     if(opt.onStart) opt.onStart(e);
-  });
-  handle.addEventListener('pointermove', function(e){
+  }
+
+  /* move / up 挂 window：不再依赖 setPointerCapture 成功。
+     之前 capture 失败的浏览器里，松手事件收不到，start 永远是“按着”的状态，
+     之后窗口会一直粘着手指/鼠标跑 —— 看起来就是整块界面失控。 */
+  function onMoveEv(e){
     if(!start) return;
+    if(pid !== null && e.pointerId !== pid) return;
     var dx = e.clientX - start.x, dy = e.clientY - start.y;
     if(!start.moved && Math.abs(dx) + Math.abs(dy) > 3){
       start.moved = true;
       if(opt.onMoveStart) opt.onMoveStart(e);
     }
     if(start.moved) onMove(dx, dy, e);
-  });
+  }
+
   function end(e){
     if(!start) return;
+    if(pid !== null && e && e.pointerId !== undefined && e.pointerId !== pid) return;
     var moved = start.moved;
-    start = null;
-    try{ handle.releasePointerCapture(e.pointerId); }catch(err){}
+    start = null; pid = null;
+    try{ handle.releasePointerCapture(e && e.pointerId); }catch(err){}
     if(opt.onEnd) opt.onEnd(moved, e);
   }
-  handle.addEventListener('pointerup', end);
-  handle.addEventListener('pointercancel', end);
+
+  function onBlur(){ if(start) end(null); }
+
+  handle.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMoveEv, { passive:false });
+  window.addEventListener('pointerup', end, true);
+  window.addEventListener('pointercancel', end, true);
+  window.addEventListener('blur', onBlur);
+
+  /* 返回销毁函数：浮窗实例关掉后要把它摘干净，否则反复开关会越攒越多 */
+  return function dispose(){
+    handle.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointermove', onMoveEv);
+    window.removeEventListener('pointerup', end, true);
+    window.removeEventListener('pointercancel', end, true);
+    window.removeEventListener('blur', onBlur);
+    start = null; pid = null;
+  };
 };
 
 /* ============================================================
@@ -308,6 +335,9 @@ JT.createBoard = function(opts){
     seenPen: false,   /* 见过压感笔后，手势橡皮才启用（纯手指设备上不误判） */
     bg: opts.bg || '#0F261E',
     bgImage: null,
+    /* 底图圆角：null = 按插入图片的规则（随尺寸 8%，上限 18）；
+       配图白板传一个很小的固定值，避免把几何图形的角裁掉 */
+    imageRadius: (opts.imageRadius == null ? null : opts.imageRadius),
     view: { k:1, tx:0, ty:0 },
     canPinch: !!opts.pinch,
     minZoom: opts.minZoom || .4,
@@ -326,9 +356,17 @@ JT.createBoard = function(opts){
 
   /* ---------- 尺寸与变换 ---------- */
   function resize(scaleContent){
-    var r = host.getBoundingClientRect();
-    var w = Math.max(1, Math.round(r.width));
-    var h = Math.max(1, Math.round(r.height));
+    var w, h;
+    if(typeof opts.measure === 'function'){
+      /* 题目批注层：画布要比滚动视口高，才能盖住整段题干 */
+      var m = opts.measure() || {};
+      w = Math.max(1, Math.round(m.w || 1));
+      h = Math.max(1, Math.round(m.h || 1));
+    } else {
+      var r = host.getBoundingClientRect();
+      w = Math.max(1, Math.round(r.width));
+      h = Math.max(1, Math.round(r.height));
+    }
     var oldW = W, oldH = H, oldView = S.view;
     var dpr = Math.min(2.5, window.devicePixelRatio || 1);
     W = w; H = h; DPR = dpr;
@@ -436,9 +474,10 @@ JT.createBoard = function(opts){
       ctx.setTransform(b * v.k, 0, 0, b * v.k, b * v.tx, b * v.ty);
       /* 配图也用原版插入图片的圆角规则（imageRadiusOf），不会是硬邦邦的直角白块 */
       drawRoundedImage(ctx, S.bgImage, 0, 0,
-        S.bgImage.naturalWidth || S.bgImage.width, S.bgImage.naturalHeight || S.bgImage.height);
+        S.bgImage.naturalWidth || S.bgImage.width, S.bgImage.naturalHeight || S.bgImage.height,
+        S.imageRadius);
       ctx.restore();
-    } else {
+    } else if(S.bg !== 'transparent'){
       ctx.fillStyle = S.bg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
@@ -737,27 +776,45 @@ JT.createBoard = function(opts){
     if(dirty) redraw(true);
   }
 
+  /* 彻底复位输入状态：窗口失焦、关闭浮窗、换图时调用。
+     只要 pinch / pointers 里留一个脏值，之后所有落笔都会被当成“正在缩放”吞掉，
+     表现就是整块画板点不动 —— 所以复位必须是原子的一整套。 */
+  function resetInput(){
+    pointers.clear();
+    touches.clear();
+    pinch = null;
+    pan = null;
+    hideCursor();
+    canvas.style.cursor = (S.tool === 'pan') ? 'grab' : 'crosshair';
+    redraw();
+  }
+
   function onUp(e, cancelled){
     var pid = pidOf(e);
-    if(S.canPinch){
-      pointers.delete(pid);
-      if(pinch){
-        if(pointers.size < 2) pinch = null;
-        return;
-      }
+    var had = pointers.delete(pid);
+
+    /* 捏合中：只负责收拢状态，这一轮不产生笔迹 */
+    if(pinch){
+      if(pointers.size < 2) pinch = null;
+      redraw();
+      return;
     }
-    if(pan){ pan = null; canvas.style.cursor = ''; return; }
+    if(pan){
+      pan = null;
+      canvas.style.cursor = (S.tool === 'pan') ? 'grab' : 'crosshair';
+      return;
+    }
+
+    var rec = touches.get(pid);
+    /* 只在“这个 id 本来就没登记”时才兜底，避免别的指针抬起误提交当前笔 */
+    if(!rec && !had && touches.size === 1) touches.forEach(function(v, k){ rec = v; pid = k; });
+    if(!rec) return;
 
     hideCursor();
-    var rec = touches.get(pid);
-    if(!rec && touches.size === 1) touches.forEach(function(v, k){ rec = v; pid = k; });
-    var committed = false;
-    if(rec){
-      /* 被系统取消（来电、手势抢占）时，只保留已经画顺的笔画，避免留下孤零零一个点 */
-      if(cancelled && rec.el.points.length < 3){ touches.delete(pid); redraw(); return; }
-      if(commitRec(rec, e)) committed = true;
-      touches.delete(pid);
-    }
+    /* 被系统取消（来电、手势抢占）时，只保留已经画顺的笔画，避免留下孤零零一个点 */
+    if(cancelled && rec.el.points.length < 3){ touches.delete(pid); redraw(); return; }
+    var committed = commitRec(rec, e);
+    touches.delete(pid);
     if(committed){
       cacheValid = false;
       pushHistory();
@@ -788,35 +845,50 @@ JT.createBoard = function(opts){
     if(S.canPinch && pinch){ return; }
     onDown(e);
   });
-  window.addEventListener('pointermove', function(e){
+  function onWinMove(e){
     if(pinch){
       var pid = pidOf(e);
+      /* 事件 id 与登记的 id 对不上（部分 WebView 给 0）：认最后一根，
+         否则捏合跟不动，还会让指针表越攒越脏 */
+      if(!pointers.has(pid) && pointers.size >= 2){
+        var ids = [];
+        pointers.forEach(function(v, k){ ids.push(k); });
+        pid = ids[ids.length - 1];
+      }
       if(pointers.has(pid)) pointers.set(pid, { x:e.clientX, y:e.clientY, type:e.pointerType, t:performance.now() });
       pinchMove();
       return;
     }
     if(!touches.size && !pan) return;
     onMove(e);
-  }, { passive:false });
-  ['pointerup', 'pointercancel'].forEach(function(ev){
-    window.addEventListener(ev, function(e){
-      var pid = pidOf(e);
-      if(pointers.has(pid)) pointers.delete(pid);
-      if(!touches.has(pid) && !pan && touches.size !== 1) return;
-      onUp(e, ev === 'pointercancel');
-    }, true);
-  });
+  }
+  function onWinUp(e){
+    /* 完全空闲时不打扰：避免一次无关的 up 把别人的笔提交掉 */
+    if(!pointers.size && !touches.size && !pan) return;
+    onUp(e, false);
+  }
+  function onWinCancel(e){
+    if(!pointers.size && !touches.size && !pan) return;
+    onUp(e, true);
+  }
+  window.addEventListener('pointermove', onWinMove, { passive:false });
+  window.addEventListener('pointerup', onWinUp, true);
+  window.addEventListener('pointercancel', onWinCancel, true);
   /* 指针捕获被系统收回时也当作抬笔（不能忽略，否则这一笔永远不落库） */
-  ['lostpointercapture', 'blur'].forEach(function(ev){
-    canvas.addEventListener(ev, function(e){
-      if(!touches.size) return;
-      onUp(e, ev === 'blur');
-    });
+  canvas.addEventListener('lostpointercapture', function(e){
+    if(pointers.has(pidOf(e))) pointers.delete(pidOf(e));
+    if(pinch && pointers.size < 2) pinch = null;
+    if(!touches.size) return;
+    onUp(e, false);
   });
+  /* 切窗口 / 失焦：把捏合与指针全清掉，回来还能正常画 */
+  window.addEventListener('blur', resetInput);
   canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
   /* 看门狗：6 秒没有采样更新说明 up 丢了 */
-  setInterval(function(){
+  var watchdog = setInterval(function(){
+    /* 抬指事件丢了：捏合状态会永远挂着，画板直接“点不动” */
+    if(pinch && pointers.size < 2) pinch = null;
     if(!touches.size) return;
     var now = performance.now();
     var stale = [];
@@ -845,7 +917,19 @@ JT.createBoard = function(opts){
     resize: resize,
     redraw: function(){ redraw(); },
     invalidate: function(){ cacheValid = false; },
-    setTool: function(t){ S.tool = t; abortTouches(); canvas.style.cursor = (t === 'pan') ? 'grab' : 'crosshair'; },
+    setTool: function(t){ S.tool = t; resetInput(); canvas.style.cursor = (t === 'pan') ? 'grab' : 'crosshair'; },
+    resetInput: resetInput,
+    /* 浮窗关掉时调用：摘掉全局监听与看门狗，反复开关不会攒下一堆 */
+    destroy: function(){
+      clearInterval(watchdog);
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinUp, true);
+      window.removeEventListener('pointercancel', onWinCancel, true);
+      window.removeEventListener('blur', resetInput);
+      resetInput();
+    },
+    /* 草稿板没有底图，fit() 无效，用它回到原点 */
+    resetView: function(){ setView({ k:1, tx:0, ty:0 }); },
     getTool: function(){ return S.tool; },
     setPen: function(o){
       if(o.color) S.color = o.color;
@@ -933,8 +1017,9 @@ JT.createBoard = function(opts){
       if(S.bgImage){
         tc.setTransform(b * v.k, 0, 0, b * v.k, b * v.tx, b * v.ty);
         drawRoundedImage(tc, S.bgImage, 0, 0,
-          S.bgImage.naturalWidth || S.bgImage.width, S.bgImage.naturalHeight || S.bgImage.height);
-      } else {
+          S.bgImage.naturalWidth || S.bgImage.width, S.bgImage.naturalHeight || S.bgImage.height,
+          S.imageRadius);
+      } else if(S.bg !== 'transparent'){
         tc.fillStyle = S.bg;
         tc.fillRect(0, 0, tmp.width, tmp.height);
       }
