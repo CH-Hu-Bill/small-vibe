@@ -25,6 +25,17 @@ JT.clamp = clamp;
 JT.escape = esc;
 
 /* ---------- 轻提示（与原版 .toast 完全同款） ---------- */
+/* 滑块已填比例 → CSS 变量 --fill，配合 .pen-slider 的玻璃轨道 */
+JT.sliderFill = function(el){
+  if(!el) return;
+  var min = parseFloat(el.min), max = parseFloat(el.max), v = parseFloat(el.value);
+  if(isNaN(min)) min = 0;
+  if(isNaN(max)) max = 100;
+  if(isNaN(v)) v = min;
+  var pct = max > min ? (v - min) / (max - min) * 100 : 0;
+  el.style.setProperty('--fill', pct.toFixed(2) + '%');
+};
+
 JT.toast = function(msg, icon, type){
   var box = document.getElementById('toast-container');
   if(!box) return;
@@ -294,6 +305,7 @@ JT.createBoard = function(opts){
       return isNaN(v) ? 50 : clamp(v, 0, 100);
     })(),
     contactBase: 0,
+    seenPen: false,   /* 见过压感笔后，手势橡皮才启用（纯手指设备上不误判） */
     bg: opts.bg || '#0F261E',
     bgImage: null,
     view: { k:1, tx:0, ty:0 },
@@ -313,10 +325,11 @@ JT.createBoard = function(opts){
   var cursor = null;
 
   /* ---------- 尺寸与变换 ---------- */
-  function resize(){
+  function resize(scaleContent){
     var r = host.getBoundingClientRect();
     var w = Math.max(1, Math.round(r.width));
     var h = Math.max(1, Math.round(r.height));
+    var oldW = W, oldH = H, oldView = S.view;
     var dpr = Math.min(2.5, window.devicePixelRatio || 1);
     W = w; H = h; DPR = dpr;
     canvas.style.width = w + 'px';
@@ -326,6 +339,23 @@ JT.createBoard = function(opts){
     if(canvas.width !== pw || canvas.height !== ph){
       canvas.width = pw;
       canvas.height = ph;
+    }
+    /* 配图白板：窗口变大，图（和锁在图上的笔迹）要跟着“撑满”新窗口，
+       而不是只多出一圈空白。
+       做法是记住“当前缩放相当于适应窗口的几倍”（没手动缩放过就是 1 倍），
+       换尺寸后按新的适应比例还原这个倍数 —— 于是缩窗口图变小、拉大图变大，
+       用户手动放大过也不会被强行拉回。 */
+    if(scaleContent && S.bgImage && oldW > 1 && oldH > 1){
+      var iw = S.bgImage.naturalWidth || S.bgImage.width || 1;
+      var ih = S.bgImage.naturalHeight || S.bgImage.height || 1;
+      var pad = 56;   /* 与 fitView 的左右各 28px 留白一致 */
+      var fitK = function(w, h){
+        return clamp(Math.min((w - pad) / iw, (h - pad) / ih), S.minZoom, S.maxZoom);
+      };
+      var rel = oldView.k / Math.max(.0001, fitK(oldW, oldH));
+      var k2 = clamp(fitK(W, H) * rel, S.minZoom, S.maxZoom);
+      S.view = { k: k2, tx: (W - iw * k2) / 2, ty: (H - ih * k2) / 2 };
+      if(opts.onView) opts.onView(S.view);
     }
     cacheValid = false;
     redraw();
@@ -445,6 +475,43 @@ JT.createBoard = function(opts){
     hist = { stack: [snapshot()], idx: 0 };
   }
 
+  /* ---------- 缩略图（翻页预览用） ----------
+     把任意一页的元素画到小画布上：先在一张透明画布上按世界坐标画笔迹
+     （橡皮才能正确“擦掉”），再把背景铺在下面合成，最后输出 dataURL。 */
+  function thumb(els, cw, ch, opt){
+    opt = opt || {};
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cw = Math.max(1, Math.round(cw)); ch = Math.max(1, Math.round(ch));
+    var sc = Math.min(cw / Math.max(1, W), ch / Math.max(1, H));
+
+    var tmp = document.createElement('canvas');
+    tmp.width = Math.round(cw * dpr); tmp.height = Math.round(ch * dpr);
+    var g = tmp.getContext('2d');
+    g.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (cw - W * sc) / 2, dpr * (ch - H * sc) / 2);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    /* 缩略图里笔画会被缩到 1px 上下，几乎看不见，所以把线宽按缩放比例补粗一点
+       （只补“看”的这份，不动原笔迹） */
+    var boost = Math.min(2.6, Math.max(1, 1 / Math.max(.08, sc)));
+    (els || []).forEach(function(el){
+      g.save();
+      g.globalCompositeOperation = (el.type === 'eraser') ? 'destination-out' : 'source-over';
+      if(el.type === 'pen' && boost > 1){
+        paintOne(g, { type:'pen', color:el.color, thickness:el.thickness * boost, points:el.points });
+      } else {
+        paintOne(g, el);
+      }
+      g.restore();
+    });
+
+    var out = document.createElement('canvas');
+    out.width = tmp.width; out.height = tmp.height;
+    var o = out.getContext('2d');
+    o.fillStyle = opt.bg || S.bg;
+    o.fillRect(0, 0, out.width, out.height);
+    o.drawImage(tmp, 0, 0);
+    return out.toDataURL('image/png');
+  }
+
   /* ---------- 接触面积 / 手势橡皮（原版逻辑） ---------- */
   function contactSize(t){
     if(!t) return 0;
@@ -456,10 +523,13 @@ JT.createBoard = function(opts){
     var f = 2.55 - (S.gestureSens / 100) * 1.35;
     return Math.max(14, baseVal * f);
   }
+  /* 手势橡皮只在“用过笔”的设备上生效：
+     纯手指操作时，手掌/拇指根本没有参照物，误判会让用户觉得“画笔坏了”。 */
   function shouldGestureErase(t){
     if(!S.gestureEraser || !t) return false;
     if(S.gestureSens <= 0) return false;
     if(t.pointerType === 'mouse') return false;
+    if(!S.seenPen) return false;
     var cs = contactSize(t);
     return cs > 0 && cs >= gestureThreshold();
   }
@@ -518,11 +588,29 @@ JT.createBoard = function(opts){
     hideCursor();
   }
 
+  /* 稳定的指针 id：个别浏览器/WebView 的合成事件里 pointerId 可能缺失或为 0 */
+  var PID_SEQ = 9000;
+  function pidOf(e){
+    if(e.pointerId != null && e.pointerId !== 0) return e.pointerId;
+    if(e.pointerType === 'mouse') return 1;
+    return (e.__pid = e.__pid || (++PID_SEQ));
+  }
+
   function onDown(e){
-    if(e.button !== undefined && e.button !== 0) return;
+    /* 只有鼠标才需要区分左右键；触摸/笔的 button 在部分设备上是 -1 */
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    if(e.pointerType === 'pen') S.seenPen = true;
     try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
-    pointers.set(e.pointerId, { x:e.clientX, y:e.clientY, type:e.pointerType });
+
+    /* 清掉上一轮没收到 up 的僵尸指针（否则会被当成两根手指，直接进捏合） */
+    var now0 = performance.now();
+    pointers.forEach(function(p, id){
+      if(!touches.has(id) && now0 - (p.t || 0) > 1500) pointers.delete(id);
+    });
+
+    var pid = pidOf(e);
+    pointers.set(pid, { x:e.clientX, y:e.clientY, type:e.pointerType, t:now0 });
 
     if(S.canPinch){
       var tot = 0, allTouch = true;
@@ -542,7 +630,8 @@ JT.createBoard = function(opts){
     var cs = contactSize(e);
     var gesture = false;
     if(!isEraser && S.tool === 'pen' && shouldGestureErase(e)){ isEraser = true; gesture = true; }
-    if(!isEraser && S.tool === 'pen') noteContact(cs);
+    /* 基准只从笔学：手指按上去的接触面积不应污染“手掌有多大”的判断 */
+    if(e.pointerType === 'pen') noteContact(cs);
 
     var pr = 0.5;
     if(!isEraser && e.pressure !== undefined && e.pressure > 0 && e.pressure !== 0.5) pr = e.pressure;
@@ -555,7 +644,7 @@ JT.createBoard = function(opts){
       thickness: visualW / S.view.k,
       points: [{ x:p.x, y:p.y, pressure:pr }]
     };
-    touches.set(e.pointerId, {
+    touches.set(pid, {
       el: stroke, sx: p.x, sy: p.y, lastX: p.x, lastY: p.y,
       lastT: performance.now(), lastV: .72, gesture: gesture, eraseW: visualW
     });
@@ -587,8 +676,13 @@ JT.createBoard = function(opts){
     var dirty = false;
     for(var i = 0; i < list.length; i++){
       var t = list[i];
-      var id = t.pointerId;
+      var id = pidOf(t);
       var rec = touches.get(id);
+      /* 兜底：合成事件里的 pointerId 对不上时（部分 WebView 会给 0），
+         只要当前只有一笔在写，就认它 —— 否则会出现“只画得出一个点” */
+      if(!rec && touches.size === 1){
+        touches.forEach(function(v, k){ rec = v; id = k; });
+      }
       if(!rec) continue;
       var p = toWorld(t.clientX, t.clientY);
       var el = rec.el;
@@ -643,9 +737,10 @@ JT.createBoard = function(opts){
     if(dirty) redraw(true);
   }
 
-  function onUp(e){
+  function onUp(e, cancelled){
+    var pid = pidOf(e);
     if(S.canPinch){
-      pointers.delete(e.pointerId);
+      pointers.delete(pid);
       if(pinch){
         if(pointers.size < 2) pinch = null;
         return;
@@ -654,11 +749,14 @@ JT.createBoard = function(opts){
     if(pan){ pan = null; canvas.style.cursor = ''; return; }
 
     hideCursor();
-    var rec = touches.get(e.pointerId);
+    var rec = touches.get(pid);
+    if(!rec && touches.size === 1) touches.forEach(function(v, k){ rec = v; pid = k; });
     var committed = false;
     if(rec){
+      /* 被系统取消（来电、手势抢占）时，只保留已经画顺的笔画，避免留下孤零零一个点 */
+      if(cancelled && rec.el.points.length < 3){ touches.delete(pid); redraw(); return; }
       if(commitRec(rec, e)) committed = true;
-      touches.delete(e.pointerId);
+      touches.delete(pid);
     }
     if(committed){
       cacheValid = false;
@@ -680,34 +778,42 @@ JT.createBoard = function(opts){
     setView({ k:k, tx: cx - pinch.wx * k, ty: cy - pinch.wy * k });
   }
 
-  /* ---------- 事件绑定 ---------- */
+  /* ---------- 事件绑定 ----------
+     注意：move/up 挂 window 而不是 canvas。
+     一部分浏览器（含部分安卓 WebView、Safari 的某些版本）在 canvas 上
+     setPointerCapture 会静默失败，之后 pointermove 就只在按下那一刻来一次，
+     表现正是「只画出一个点」。挂 window 不依赖指针捕获，最稳。 */
   canvas.addEventListener('pointerdown', function(e){
     /* 第二根手指落下：已有笔迹先丢掉，避免缩放后残留一坨墨 */
     if(S.canPinch && pinch){ return; }
     onDown(e);
   });
-  canvas.addEventListener('pointermove', function(e){
+  window.addEventListener('pointermove', function(e){
     if(pinch){
-      if(pointers.has(e.pointerId)) pointers.set(e.pointerId, { x:e.clientX, y:e.clientY, type:e.pointerType });
+      var pid = pidOf(e);
+      if(pointers.has(pid)) pointers.set(pid, { x:e.clientX, y:e.clientY, type:e.pointerType, t:performance.now() });
       pinchMove();
       return;
     }
+    if(!touches.size && !pan) return;
     onMove(e);
+  }, { passive:false });
+  ['pointerup', 'pointercancel'].forEach(function(ev){
+    window.addEventListener(ev, function(e){
+      var pid = pidOf(e);
+      if(pointers.has(pid)) pointers.delete(pid);
+      if(!touches.has(pid) && !pan && touches.size !== 1) return;
+      onUp(e, ev === 'pointercancel');
+    }, true);
   });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(ev){
+  /* 指针捕获被系统收回时也当作抬笔（不能忽略，否则这一笔永远不落库） */
+  ['lostpointercapture', 'blur'].forEach(function(ev){
     canvas.addEventListener(ev, function(e){
-      if(pointers.has(e.pointerId)) pointers.delete(e.pointerId);
-      onUp(e);
+      if(!touches.size) return;
+      onUp(e, ev === 'blur');
     });
   });
   canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
-
-  /* 指针在画布外抬起：兜底收笔，避免一笔永远糊在画布上 */
-  window.addEventListener('pointerup', function(e){
-    if(e.target !== canvas && touches.has(e.pointerId)){
-      onUp(e);
-    }
-  }, true);
 
   /* 看门狗：6 秒没有采样更新说明 up 丢了 */
   setInterval(function(){
@@ -758,6 +864,8 @@ JT.createBoard = function(opts){
       try{ localStorage.setItem('jt_gesture_sens', String(S.gestureSens)); }catch(e){}
     },
     getGestureSens: function(){ return S.gestureSens; },
+    /* 只读诊断：排查“画不出线”时看手势橡皮是不是误开了 */
+    debug: function(){ return { seenPen:S.seenPen, contactBase:S.contactBase, gestureEraser:S.gestureEraser, gestureSens:S.gestureSens, tool:S.tool }; },
     setBg: function(color){ S.bg = color; S.bgImage = null; cacheValid = false; redraw(); },
     setImage: function(img, skipFit){
       S.bgImage = img;
@@ -766,6 +874,7 @@ JT.createBoard = function(opts){
     },
     hasImage: function(){ return !!S.bgImage; },
     elements: function(){ return S.els; },
+    thumb: thumb,
     undo: undo,
     canUndo: function(){ return hist.idx > 0; },
     clear: function(){

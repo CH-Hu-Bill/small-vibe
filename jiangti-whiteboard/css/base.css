@@ -56,12 +56,66 @@ button{outline:none}
 .toast.error i{color:var(--danger)}
 .toast.error{background-color:rgba(48,26,26,.96);border-color:rgba(255,107,107,.28)}
 
-/* ===== 滑块（原 app.css 第 122-125 行 .pen-slider） ===== */
+/* ===== 滑块 =====
+   原版是一条 4px 灰轨 + 白珠，放在玻璃上像网页控件。
+   这里按 iOS 26 液态玻璃重做：轨道是内凹玻璃槽（顶部高光 + 底部暗边），
+   已填部分是一道有上亮下暗渐变的品牌绿，滑块是一颗玻璃珠，
+   静止时带一圈很淡的绿晕，按下放大并加强光晕。 */
 .pen-slider-wrap label{font-size:11px;color:rgba(255,255,255,.6);display:block;margin-bottom:4px}
-.pen-slider{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,.25);outline:none;cursor:pointer}
-.pen-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;cursor:pointer;border:2px solid var(--brand)}
-.pen-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;cursor:pointer;border:2px solid var(--brand)}
-.pen-slider::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.25)}
+.pen-slider{
+  -webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;
+  outline:none;cursor:pointer;--fill:50%;--thumb:20px;
+}
+/* WebKit */
+.pen-slider::-webkit-slider-runnable-track{
+  height:8px;border-radius:999px;
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.04) 46%,rgba(255,255,255,0) 60%),
+    linear-gradient(90deg,
+      rgba(86,219,133,.88) 0,
+      rgba(38,166,88,.86) var(--fill),
+      rgba(255,255,255,.19) var(--fill),
+      rgba(255,255,255,.19) 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(0,0,0,.38),
+    inset 0 -1px 0 rgba(255,255,255,.16),
+    0 1px 0 rgba(255,255,255,.04);
+}
+.pen-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;width:var(--thumb);height:var(--thumb);
+  margin-top:calc((8px - var(--thumb)) / 2);
+  border-radius:50%;border:0;
+  background:
+    radial-gradient(circle at 50% 118%, rgba(45,195,96,.38) 0, rgba(45,195,96,0) 52%),
+    radial-gradient(circle at 32% 26%, #ffffff 0, #ffffff 30%, #eaf4ee 58%, #cfe1d6 84%, #bfd4c7 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255,255,255,.95),
+    inset 0 -1px 2px rgba(0,0,0,.12),
+    0 1px 2px rgba(0,0,0,.50),
+    0 2px 10px rgba(0,0,0,.32),
+    0 0 0 .5px rgba(255,255,255,.38),
+    0 0 12px rgba(45,195,96,.30);
+  transition:box-shadow .22s var(--e-out),transform .16s var(--e-out);
+}
+.pen-slider:hover::-webkit-slider-thumb{box-shadow:
+  inset 0 1px 1px rgba(255,255,255,.95),inset 0 -1px 2px rgba(0,0,0,.12),
+  0 2px 7px rgba(0,0,0,.48),0 0 0 .5px rgba(255,255,255,.5),0 0 16px rgba(45,195,96,.45)}
+.pen-slider:active::-webkit-slider-thumb{transform:scale(1.1);box-shadow:
+  inset 0 1px 1px rgba(255,255,255,.95),inset 0 -1px 2px rgba(0,0,0,.12),
+  0 3px 9px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.8),0 0 0 6px rgba(45,195,96,.16),0 0 16px rgba(45,195,96,.45)}
+/* Firefox */
+.pen-slider::-moz-range-track{height:8px;border-radius:999px;background:rgba(255,255,255,.13);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.42),inset 0 -1px 0 rgba(255,255,255,.10)}
+.pen-slider::-moz-range-progress{height:8px;border-radius:999px;
+  background:linear-gradient(180deg,#46d67c,#2DC360)}
+.pen-slider::-moz-range-thumb{width:var(--thumb);height:var(--thumb);border:0;border-radius:50%;
+  background:radial-gradient(circle at 32% 26%,#fff 0,#fff 34%,#eef6f1 58%,#d3e4da 82%,#c2d6c9);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 2px 6px rgba(0,0,0,.45),
+    0 0 0 1px rgba(255,255,255,.55),0 0 10px rgba(45,195,96,.28);
+  transition:box-shadow .22s var(--e-out),transform .16s var(--e-out)}
+.pen-slider:active::-moz-range-thumb{transform:scale(1.1);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 3px 9px rgba(0,0,0,.45),
+    0 0 0 1px rgba(255,255,255,.8),0 0 0 6px rgba(45,195,96,.16)}
 
 /* ===== 笔色色块（原 app.css 第 118-121 行 .swatch） ===== */
 .pen-colors{display:flex;flex-wrap:wrap;justify-content:flex-start}
@@ -136,11 +190,17 @@ button{outline:none}
 /* ===== 开关（原 app.css 第 132-137 行 .toggle，逐值照抄） ===== */
 .toggle{display:inline-flex;align-items:center;cursor:pointer;font-size:13px;color:var(--ink-2)}
 .toggle input{display:none}
-.toggle-track{position:relative;width:40px;height:22px;background:rgba(255,255,255,.2);border-radius:11px;
-  transition:background .25s;border:1px solid rgba(255,255,255,.2);flex-shrink:0;margin-right:8px}
-.toggle-thumb{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;
-  transition:transform .25s var(--e-spring)}
-.toggle input:checked+.toggle-track{background:var(--brand);border-color:var(--brand)}
+/* 开关也按玻璃做：轨道是内凹槽，滑块是一颗带高光的玻璃珠 */
+.toggle-track{position:relative;width:42px;height:24px;border-radius:12px;flex-shrink:0;margin-right:9px;
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 -1px 0 rgba(255,255,255,.10);
+  transition:background .25s var(--e-out),border-color .25s var(--e-out),box-shadow .25s var(--e-out)}
+.toggle-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+  background:radial-gradient(circle at 34% 28%,#fff,#f2f8f4 55%,#dbe7df);
+  box-shadow:0 1px 1px rgba(255,255,255,.9) inset,0 1px 3px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.45);
+  transition:transform .28s var(--e-spring),box-shadow .25s var(--e-out)}
+.toggle input:checked+.toggle-track{background:linear-gradient(180deg,#35cf6d,#26a854);border-color:rgba(255,255,255,.28);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.18),0 0 12px rgba(45,195,96,.35)}
 .toggle input:checked+.toggle-track .toggle-thumb{transform:translateX(18px)}
 
 /* MathJax SVG 的容器：行内、跟随字号；assistive MathML 一律隐藏 */

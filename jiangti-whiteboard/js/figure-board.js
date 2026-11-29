@@ -133,14 +133,17 @@ function build(){
   var rz = layer.querySelector('#fig-resize'), baseSize = null;
   JT.dragify(rz, function(dx, dy){
     if(!baseSize) return;
-    size.w = Math.max(360, Math.min(window.innerWidth - 40, baseSize.w + dx));
-    size.h = Math.max(300, Math.min(window.innerHeight - 40, baseSize.h + dy));
+    /* 上限按“当前左上角到窗口边缘”算，窗口拉大也不会顶出屏幕 */
+    var maxW = Math.max(360, window.innerWidth - pos.left - 12);
+    var maxH = Math.max(300, window.innerHeight - pos.top - 12);
+    size.w = Math.max(360, Math.min(maxW, baseSize.w + dx));
+    size.h = Math.max(300, Math.min(maxH, baseSize.h + dy));
     win.style.width = size.w + 'px';
     win.style.height = size.h + 'px';
-    board.resize();
+    board.resize(true);   /* 图与笔迹一起按比例跟着窗口缩放 */
   }, {
     onStart: function(){ baseSize = { w:size.w, h:size.h }; },
-    onEnd: function(){ baseSize = null; board.resize(); }
+    onEnd: function(){ baseSize = null; board.resize(true); }
   });
 
   /* 滚轮缩放（以光标为锚点） */

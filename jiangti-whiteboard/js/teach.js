@@ -31,8 +31,11 @@ function cacheDom(){
   el.qSizeVal = $('q-size-val');
   el.splitter = $('splitter');
   el.host = $('board-host');
+  el.boardPane = $('board-pane');
   el.toolbar = $('teach-toolbar');
   el.indicator = $('tool-indicator');
+  el.pageNav = $('page-nav');
+  el.back = $('btn-prep');
   el.pageInd = $('page-ind');
   el.clock = $('clock');
   el.gpop = $('gpop-root');
@@ -149,7 +152,8 @@ function goPage(next){
 }
 
 function paintPageInd(){
-  if(el.pageInd) el.pageInd.textContent = (state.idx + 1) + ' / ' + Math.max(1, state.pages.length);
+  var txt = $('page-ind-txt');
+  if(txt) txt.textContent = (state.idx + 1) + ' / ' + Math.max(1, state.pages.length);
   var prev = $('btn-prev'), next = $('btn-next');
   if(prev) prev.disabled = state.idx <= 0;
   if(next) next.disabled = state.idx >= state.pages.length - 1;
@@ -194,8 +198,9 @@ function closePop(){
   state.popAnchor = null;
 }
 
-function openPop(anchor, html){
+function openPop(anchor, html, opt){
   if(state.pop && state.popAnchor === anchor){ closePop(); return; }
+  opt = opt || {};
   closePop();
   var pop = document.createElement('div');
   pop.className = 'gpop';
@@ -204,10 +209,13 @@ function openPop(anchor, html){
   pop.innerHTML = html;
   el.gpop.appendChild(pop);
   var r = anchor.getBoundingClientRect();
-  var w = pop.offsetWidth;
-  var left = Math.max(10, Math.min(window.innerWidth - w - 10, r.left + r.width / 2 - w / 2));
+  var w = pop.offsetWidth, h = pop.offsetHeight;
+  var left = opt.below
+    ? Math.max(10, Math.min(window.innerWidth - w - 10, r.right - w))
+    : Math.max(10, Math.min(window.innerWidth - w - 10, r.left + r.width / 2 - w / 2));
+  var top = opt.below ? r.bottom + 10 : r.top - h - 12;
   pop.style.left = left + 'px';
-  pop.style.top = Math.max(10, r.top - pop.offsetHeight - 12) + 'px';
+  pop.style.top = Math.max(10, Math.min(window.innerHeight - h - 10, top)) + 'px';
   state.pop = pop;
   state.popAnchor = anchor;
   anchor.classList.add('open');
@@ -238,6 +246,7 @@ function penPop(anchor){
     '<input type="range" class="pen-slider" min="1" max="24" step="1" value="' + p.width + '"></div>';
   openPop(anchor, html);
   if(!state.pop) return;
+  JT.sliderFill(state.pop.querySelector('.pen-slider'));
   state.pop.querySelectorAll('.swatch').forEach(function(s){
     s.onclick = function(){
       board.setPen({ color: s.dataset.c });
@@ -249,6 +258,7 @@ function penPop(anchor){
   sl.oninput = function(){
     board.setPen({ width: +sl.value });
     sl.previousElementSibling.textContent = '笔触粗细：' + sl.value + 'px';
+    JT.sliderFill(sl);
   };
 }
 
@@ -267,9 +277,11 @@ function eraserPop(anchor){
   openPop(anchor, html);
   if(!state.pop) return;
   var ranges = state.pop.querySelectorAll('.pen-slider');
+  for(var ri = 0; ri < ranges.length; ri++) JT.sliderFill(ranges[ri]);
   ranges[0].oninput = function(){
     board.setEraser(+ranges[0].value);
     ranges[0].previousElementSibling.textContent = '橡皮大小：' + ranges[0].value + 'px';
+    JT.sliderFill(ranges[0]);
   };
   state.pop.querySelector('#pop-gesture').onchange = function(e){
     board.setGestureEraser(e.target.checked);
@@ -278,8 +290,38 @@ function eraserPop(anchor){
   ranges[1].oninput = function(){
     board.setGestureSens(+ranges[1].value);
     ranges[1].previousElementSibling.textContent = '灵敏度：' + ranges[1].value;
+    JT.sliderFill(ranges[1]);
   };
   state.pop.querySelector('#pop-clear').onclick = function(){ closePop(); clearPage(); };
+}
+
+/* ---------- 页面预览（点右上角页码） ---------- */
+function pagesPop(anchor){
+  if(!board) return;
+  if(state.pop && state.popAnchor === anchor){ closePop(); return; }
+  state.pages[state.idx] = board.getState();   /* 先把当前页存进去，缩略图才是最新的 */
+  var cells = '';
+  for(var i = 0; i < state.pages.length; i++){
+    var els = (state.pages[i] && state.pages[i].els) || [];
+    var url = board.thumb(els, 300, 190, { bg:'#13291F' });
+    cells += '<button class="pg-item' + (i === state.idx ? ' cur' : '') + '" data-i="' + i + '">' +
+      '<img src="' + url + '" alt="" width="300" height="190">' +
+      '<b>第 ' + (i + 1) + ' 页</b><em>' + els.length + ' 笔</em></button>';
+  }
+  cells += '<button class="pg-add" id="pg-add"><i class="fas fa-plus"></i><span>新建一页</span></button>';
+
+  openPop(anchor, '<div class="pg-head"><b>页面预览</b><span>共 ' + state.pages.length + ' 页</span></div>' +
+    '<div class="pg-grid">' + cells + '</div>', { below:true });
+  if(!state.pop) return;
+  state.pop.querySelectorAll('.pg-item').forEach(function(b){
+    b.onclick = function(){
+      var i = +b.dataset.i;
+      closePop();
+      if(i !== state.idx) goPage(i);
+    };
+  });
+  var add = state.pop.querySelector('#pg-add');
+  if(add) add.onclick = function(){ closePop(); addPage(false); };
 }
 
 /* ---------- 更多 ---------- */
@@ -431,23 +473,59 @@ function bindSplitter(){
   });
 }
 
-/* ---------- 书写区变窄时收缩控件 ----------
-   分栏拖宽后书写区可能只剩 400 多像素，430px 的工具栏会压住右下角页码键。
-   这里把「窄」的判定放在书写区自己身上（而不是窗口宽度），
-   窄了就图标化工具栏，并把页码键挪到右上角时钟下面。 */
+/* ---------- 底栏自适应 ----------
+   返回键、工具栏、页码键固定在底部同一条线上，靠 --tb-s 整体等比收放：
+   书写区宽就 100%，窄就一路缩到 64%，字号跟着缩，标签在 72% 以下让位给图标。
+   关键是：页码键永远在右下角，不会被挪到上面去（那会让人以为是渲染错位）。 */
+var TB_STEPS = [1, .94, .88, .82, .76, .70, .64, .58];
+var tbFit = 0;      /* 上一次选中的档位，避免重复写样式 */
+
+function layoutBottom(){
+  var pane = el.boardPane, bar = el.toolbar, nav = el.pageNav, back = el.back;
+  if(!pane || !bar || !nav || !back) return;
+  var P = pane.clientWidth;
+  if(!P) return;
+
+  function measure(hideNav){
+    for(var i = 0; i < TB_STEPS.length; i++){
+      var s = TB_STEPS[i];
+      pane.style.setProperty('--tb-s', String(s));
+      pane.classList.toggle('tb-nolabel', s <= .72);
+      var T = bar.offsetWidth, B = back.offsetWidth;
+      var N = hideNav ? 0 : nav.offsetWidth;
+      var left = 20 + B + 12, right = P - 20 - N - 12;
+      if(T <= right - left) return { T:T, left:left, right:right };
+    }
+    return null;
+  }
+
+  /* 先试着带上页码键；实在挤不下（书写区被拖得极窄）就把页码键收起来，
+     翻页仍可从右上角页码气泡和 PageUp/PageDown 完成，绝不叠着放 */
+  pane.classList.remove('tb-nonav');
+  var fit = measure(false);
+  if(!fit){
+    pane.classList.add('tb-nonav');
+    fit = measure(true) || { T:bar.offsetWidth, left:20 + back.offsetWidth + 12,
+                             right:P - 20 - (nav.offsetWidth || 0) - 12 };
+  }
+
+  /* 宽屏时正好居中；窄屏时在“返回键右边 / 页码键左边”这段空当里居中 */
+  var center = P / 2;
+  var lo = fit.left + fit.T / 2, hi = fit.right - fit.T / 2;
+  if(hi < lo) center = (lo + hi) / 2; else center = Math.min(Math.max(center, lo), hi);
+  bar.style.left = Math.round(center) + 'px';
+  positionIndicator();
+}
+
 function watchBoardWidth(){
-  var pane = document.getElementById('board-pane');
+  var pane = el.boardPane;
   if(!pane) return;
+  var raf = 0;
   var apply = function(){
-    var w = pane.getBoundingClientRect().width;
-    /* compact：页码键上移、按钮收窄；tiny：文字标签让位给图标；
-       nano：连返回键都放不下，入口收进「更多」 */
-    pane.classList.toggle('compact', w < 720);
-    pane.classList.toggle('tiny', w < 520);
-    pane.classList.toggle('nano', w < 400);
-    positionIndicator();
+    if(raf) return;
+    raf = requestAnimationFrame(function(){ raf = 0; layoutBottom(); });
   };
-  apply();
+  layoutBottom();
   if(window.ResizeObserver){
     new ResizeObserver(apply).observe(pane);
   } else {
@@ -489,6 +567,7 @@ function init(){
   };
   $('tool-more').onclick = function(){ morePop(this); };
 
+  $('page-ind').onclick = function(){ pagesPop(this); };
   $('btn-add').onclick = function(){ addPage(false); };
   $('btn-prev').onclick = function(){ goPage(state.idx - 1); };
   $('btn-next').onclick = function(){ goPage(state.idx + 1); };
@@ -499,8 +578,10 @@ function init(){
     state.qSize = +this.value;
     el.qPane.style.setProperty('--q-size', state.qSize + 'px');
     el.qSizeVal.textContent = state.qSize;
+    JT.sliderFill(this);
     try{ localStorage.setItem(LS.size, String(state.qSize)); }catch(e){}
   };
+  JT.sliderFill(el.qSize);
 
   bindSplitter();
   watchBoardWidth();

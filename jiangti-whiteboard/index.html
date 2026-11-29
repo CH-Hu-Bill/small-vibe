@@ -113,15 +113,18 @@
               </div>
 
               <div class="rev-col">
-                <div class="rev-label">
-                  配图
-                  <label class="mini-check"><input type="checkbox" id="rev-nofig">本题没有配图</label>
-                </div>
+                <div class="rev-label">配图</div>
                 <div class="crop-box" id="crop-box">
                   <img id="crop-img" alt="题目原图">
                   <div class="crop-rect hidden" id="crop-rect"></div>
                 </div>
                 <p class="rev-tip"><i class="fas fa-arrows-up-down-left-right"></i>框不准？在原图上按住拖一个新框。</p>
+
+                <label class="nofig-row toggle">
+                  <input type="checkbox" id="rev-nofig">
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  <span class="nofig-txt"><b>本题没有配图</b><span>只保留题干文字，不进配图白板</span></span>
+                </label>
                 <div class="fig-result" id="fig-result">
                   <img id="fig-img" alt="配图预览">
                   <div class="fig-meta"><b>配图已截取</b><span id="fig-size"></span></div>
@@ -163,9 +166,11 @@
         </div>
         <div class="q-scroll" id="q-scroll"><div class="q-body" id="q-body"></div></div>
         <div class="q-foot">
-          <i class="fas fa-font"></i>
-          <input type="range" id="q-size" class="pen-slider" min="14" max="34" step="1" value="19" aria-label="题目字号">
-          <span class="q-size-val" id="q-size-val">19</span>
+          <div class="q-zoom" id="q-zoom">
+            <i class="fas fa-font"></i>
+            <input type="range" id="q-size" class="pen-slider" min="14" max="34" step="1" value="19" aria-label="题目字号">
+            <span class="q-size-val" id="q-size-val">19</span>
+          </div>
         </div>
       </aside>
 
@@ -178,7 +183,7 @@
 
         <div class="teach-topright">
           <span id="clock">--:--:--</span>
-          <span id="page-ind">1 / 1</span>
+          <button class="page-pill" id="page-ind" title="查看所有页面"><i class="fas fa-layer-group"></i><span id="page-ind-txt">1 / 1</span></button>
         </div>
 
         <button class="back-fab glass" id="btn-prep" title="返回准备界面"><i class="fas fa-arrow-left"></i></button>
