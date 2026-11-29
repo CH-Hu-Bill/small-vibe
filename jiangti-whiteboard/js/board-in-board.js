@@ -226,6 +226,9 @@ function openPanel(){
     var r = bp ? bp.getBoundingClientRect() : { left:0, width:window.innerWidth };
     pos.left = Math.max(16, r.left + (r.width - size.w) / 2 + 72);
     pos.top = Math.max(16, (window.innerHeight - size.h) / 2 - 10);
+    /* 配图白板已经开着的话，草稿窗往下错开一点，两层标题栏都还看得见 */
+    var fig = document.getElementById('fig-layer');
+    if(fig && fig.classList.contains('on')){ pos.left += 42; pos.top += 46; }
   }
   clampWin();
   paintWin();

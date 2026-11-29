@@ -252,6 +252,9 @@ function openPanel(){
     var r = bp ? bp.getBoundingClientRect() : { left:0, width:window.innerWidth };
     pos.left = Math.max(12, r.left + (r.width - size.w) / 2);
     pos.top = Math.max(12, (window.innerHeight - size.h) / 2 - 26);
+    /* 板中板已经开着的话，配图窗往上错开，避免整个盖住草稿 */
+    var bib = document.getElementById('bib-layer');
+    if(bib && bib.classList.contains('on')){ pos.left -= 30; pos.top -= 40; }
   }
   clampWin();
   paintWin();
